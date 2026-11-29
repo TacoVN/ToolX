@@ -10,6 +10,7 @@ import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
@@ -19,6 +20,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -30,6 +32,31 @@ public abstract class KeyboardHandlerMixin {
 
 	@Shadow
 	private void debugFeedbackComponent(Component component) {
+	}
+
+	@Redirect(
+		method = "keyPress",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/components/debug/DebugScreenEntryList;toggleDebugOverlay()V"
+		)
+	)
+	private void toolx$blockDebugOverlayToggleDuringMeasure(DebugScreenEntryList entries) {
+		if (!EyeMeasurementController.isMeasuring()) {
+			entries.toggleDebugOverlay();
+		}
+	}
+
+	@Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
+	private void toolx$blockOtherDebugKeysDuringMeasure(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+		if (!EyeMeasurementController.isMeasuring()) {
+			return;
+		}
+		Options options = this.minecraft.options;
+		if (options.keyDebugCopyLocation.matches(event) || options.keyDebugClearChat.matches(event)) {
+			return;
+		}
+		cir.setReturnValue(true);
 	}
 
 	@Inject(method = "handleDebugKeys", at = @At("TAIL"), cancellable = true)
@@ -67,7 +94,7 @@ public abstract class KeyboardHandlerMixin {
 			return;
 		}
 		if (this.minecraft.options.keyDebugClearChat.matches(event)) {
-			EyeMeasurementController.reset();
+			EyeMeasurementController.reset(this.minecraft);
 			return;
 		}
 		if (this.minecraft.options.keyDebugCopyLocation.matches(event)
@@ -111,7 +138,7 @@ public abstract class KeyboardHandlerMixin {
 	}
 
 	@Inject(method = "keyPress", at = @At("TAIL"))
-	private void toolx$handleRadarKey(long handle, int action, KeyEvent event, CallbackInfo info) {
+	private void toolx$handleModeKey(long handle, int action, KeyEvent event, CallbackInfo info) {
 		if (handle == 0L || handle != this.minecraft.getWindow().handle() || action != 1) {
 			return;
 		}
@@ -124,7 +151,7 @@ public abstract class KeyboardHandlerMixin {
 		if (this.minecraft.options.keyDebugModifier.isDown()) {
 			return;
 		}
-		if (!PieChartController.handleRadarKey(this.minecraft, key)
+		if (!PieChartController.handleThinModeKey(this.minecraft, key)
 			&& !KeyBindsController.handlePieZeroKey(this.minecraft, key)) {
 			EyeMeasurementController.handleMeasureKey(this.minecraft, key);
 		}

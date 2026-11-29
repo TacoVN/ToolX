@@ -114,13 +114,13 @@ public final class KeyBindsController {
 
 	public static boolean handlePieZeroKey(@Nullable Minecraft minecraft, InputConstants.Key pressedKey) {
 		if (minecraft == null
+			|| EyeMeasurementController.isMeasuring()
 			|| minecraft.level == null
 			|| minecraft.player == null
 			|| minecraft.gui == null
 			|| minecraft.gui.overlay() != null
 			|| minecraft.getDebugOverlay() == null
-			|| !minecraft.getDebugOverlay().showProfilerChart()
-			|| PieChartController.isPieChartLocked()) {
+			|| !minecraft.getDebugOverlay().showProfilerChart()) {
 			return false;
 		}
 		Screen screen = minecraft.gui.screen();
@@ -154,7 +154,7 @@ public final class KeyBindsController {
 		}
 
 		InputConstants.Key bound = ToolXConfig.get().backspaceKey();
-		if (bound.equals(DEFAULT_BACKSPACE_KEY)) {
+		if (bound.equals(DEFAULT_BACKSPACE_KEY) || bound.equals(InputConstants.UNKNOWN)) {
 			return false;
 		}
 

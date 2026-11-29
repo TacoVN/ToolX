@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -67,6 +68,7 @@ public final class EyeMeasurementController {
 	};
 
 	private static boolean measuring;
+	private static @Nullable CameraType savedCameraType;
 	private static final List<EyeRay> RECORDED_RAYS = new ArrayList<>();
 	private static @Nullable Result lastResult;
 
@@ -77,17 +79,64 @@ public final class EyeMeasurementController {
 		return measuring;
 	}
 
+	public static void deactivateMeasuring(@Nullable Minecraft minecraft) {
+		setMeasuring(minecraft, false);
+	}
+
+	private static void setMeasuring(@Nullable Minecraft minecraft, boolean active) {
+		if (active == measuring) {
+			if (!active) {
+				restoreCameraType(minecraft);
+			}
+			return;
+		}
+		measuring = active;
+		if (active) {
+			enforceFirstPersonCamera(minecraft);
+		} else {
+			restoreCameraType(minecraft);
+		}
+	}
+
+	private static void enforceFirstPersonCamera(@Nullable Minecraft minecraft) {
+		if (minecraft == null || minecraft.options == null) {
+			return;
+		}
+		CameraType current = minecraft.options.getCameraType();
+		if (current != CameraType.FIRST_PERSON) {
+			if (savedCameraType == null) {
+				savedCameraType = current;
+			}
+			minecraft.options.setCameraType(CameraType.FIRST_PERSON);
+			if (minecraft.gameRenderer != null) {
+				minecraft.gameRenderer.checkEntityPostEffect(minecraft.getCameraEntity());
+			}
+		}
+	}
+
+	private static void restoreCameraType(@Nullable Minecraft minecraft) {
+		CameraType previous = savedCameraType;
+		savedCameraType = null;
+		if (previous == null || minecraft == null || minecraft.options == null) {
+			return;
+		}
+		minecraft.options.setCameraType(previous);
+		if (minecraft.level != null && minecraft.gameRenderer != null) {
+			minecraft.gameRenderer.checkEntityPostEffect(previous.isFirstPerson() ? minecraft.getCameraEntity() : null);
+		}
+	}
+
 	public static double mousePitchScale(@Nullable Minecraft minecraft) {
 		double baseFov = (minecraft != null && minecraft.options != null) ? minecraft.options.fov().get() : 70.0;
-		return MEASURE_VFOV / Math.max(30.0, baseFov);
+		return (MEASURE_VFOV / Math.max(30.0, baseFov)) * ToolXConfig.get().eyeMeasurementSensitivity;
 	}
 
 	public static double mouseYawScale(@Nullable Minecraft minecraft) {
 		return mousePitchScale(minecraft);
 	}
 
-	public static void reset() {
-		measuring = false;
+	public static void reset(@Nullable Minecraft minecraft) {
+		setMeasuring(minecraft, false);
 		RECORDED_RAYS.clear();
 		lastResult = null;
 		EyeMeasurementHud.cancelDrag();
@@ -105,15 +154,18 @@ public final class EyeMeasurementController {
 			|| minecraft.level == null
 			|| minecraft.player == null
 			|| minecraft.gui == null
+			|| (minecraft.gui.hud != null && minecraft.gui.hud.isHidden())
 			|| !Level.OVERWORLD.equals(minecraft.level.dimension())
 			|| !isAllowedWhileMeasuring(minecraft.gui.screen())) {
-			measuring = false;
+			setMeasuring(minecraft, false);
+			return;
 		}
+		enforceFirstPersonCamera(minecraft);
 	}
 
-	public static void onScreenChanged(@Nullable Screen screen) {
+	public static void onScreenChanged(@Nullable Minecraft minecraft, @Nullable Screen screen) {
 		if (measuring && !isAllowedWhileMeasuring(screen)) {
-			measuring = false;
+			setMeasuring(minecraft, false);
 		}
 	}
 
@@ -123,6 +175,7 @@ public final class EyeMeasurementController {
 			|| minecraft.player == null
 			|| minecraft.gui == null
 			|| minecraft.gui.overlay() != null
+			|| (minecraft.gui.hud != null && minecraft.gui.hud.isHidden())
 			|| !isAllowedScreen(minecraft.gui.screen())
 			|| !Level.OVERWORLD.equals(minecraft.level.dimension())) {
 			return;
@@ -134,12 +187,12 @@ public final class EyeMeasurementController {
 		}
 
 		if (!measuring) {
-			if (PieChartController.isRadarActive()) {
-				return;
+			if (PieChartController.isThinModeActive()) {
+				PieChartController.deactivateThinMode(minecraft);
 			}
-			measuring = true;
+			setMeasuring(minecraft, true);
 		} else {
-			measuring = false;
+			setMeasuring(minecraft, false);
 		}
 	}
 
@@ -159,7 +212,7 @@ public final class EyeMeasurementController {
 		}
 
 		boolean usedStretch = measuring;
-		measuring = false;
+		setMeasuring(minecraft, false);
 
 		boolean boatAligned = usedStretch
 			&& minecraft.player.getVehicle() instanceof AbstractBoat boat

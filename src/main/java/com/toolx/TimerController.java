@@ -1,8 +1,16 @@
 package com.toolx;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.toolx.gui.TimerHud;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -10,6 +18,8 @@ import net.minecraft.world.level.GameType;
 import org.jspecify.annotations.Nullable;
 
 public final class TimerController {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
 	private enum TimerStatus {
 		NONE,
 		IDLE,
@@ -17,19 +27,53 @@ public final class TimerController {
 		COMPLETED
 	}
 
+	private static final class PersistedTimer {
+		@Nullable String worldKey;
+		@Nullable TimerStatus status;
+		long elapsedNanos;
+	}
+
 	private static TimerStatus status = TimerStatus.NONE;
 	private static @Nullable String activeWorldKey;
-	private static long startNanos;
-	private static long finalElapsedNanos;
+	private static long savedElapsedNanos;
+	private static long sessionStartNanos;
 
 	private TimerController() {
+	}
+
+	public static void loadPersistedState() {
+		Path path = timerStatePath();
+		if (!Files.exists(path)) {
+			return;
+		}
+		try (Reader reader = Files.newBufferedReader(path)) {
+			PersistedTimer saved = GSON.fromJson(reader, PersistedTimer.class);
+			if (saved == null
+				|| saved.worldKey == null
+				|| saved.worldKey.isBlank()
+				|| saved.status == null
+				|| saved.status == TimerStatus.NONE) {
+				clearStateFields();
+				return;
+			}
+			activeWorldKey = saved.worldKey;
+			status = saved.status;
+			savedElapsedNanos = Math.max(0L, saved.elapsedNanos);
+			sessionStartNanos = 0L;
+		} catch (IOException | RuntimeException ignored) {
+			clearStateFields();
+		}
 	}
 
 	public static void onSingleplayerWorldLoad(@Nullable String levelId, boolean newWorld) {
 		String key = levelId != null && !levelId.isBlank() ? "sp:" + levelId : null;
 		if (newWorld && key != null) {
 			resetAndArm(key);
-		} else if (key == null || !key.equals(activeWorldKey)) {
+		} else if (key != null && key.equals(activeWorldKey)) {
+			if (status == TimerStatus.RUNNING && sessionStartNanos == 0L) {
+				sessionStartNanos = System.nanoTime();
+			}
+		} else {
 			clear();
 		}
 	}
@@ -42,6 +86,19 @@ public final class TimerController {
 
 	public static void onDisconnect() {
 		TimerHud.cancelDrag();
+		pauseAndSave();
+	}
+
+	public static void onClientClose() {
+		pauseAndSave();
+	}
+
+	private static void pauseAndSave() {
+		if (status == TimerStatus.RUNNING && sessionStartNanos > 0L) {
+			savedElapsedNanos = currentElapsedNanos();
+			sessionStartNanos = 0L;
+			savePersistedState();
+		}
 	}
 
 	public static void onToggleChanged(boolean enabled) {
@@ -136,8 +193,10 @@ public final class TimerController {
 			clear();
 			return;
 		}
-		startNanos = System.nanoTime();
+		savedElapsedNanos = 0L;
+		sessionStartNanos = System.nanoTime();
 		status = TimerStatus.RUNNING;
+		savePersistedState();
 	}
 
 	public static void onClientTick(@Nullable Minecraft minecraft) {
@@ -161,17 +220,23 @@ public final class TimerController {
 
 	public static void onAnyPercentComplete() {
 		if (status == TimerStatus.RUNNING) {
-			finalElapsedNanos = Math.max(0L, System.nanoTime() - startNanos);
+			savedElapsedNanos = currentElapsedNanos();
+			sessionStartNanos = 0L;
 			status = TimerStatus.COMPLETED;
+			savePersistedState();
 		}
 	}
 
-	public static String formattedRta() {
-		long totalNanos = switch (status) {
-			case RUNNING -> Math.max(0L, System.nanoTime() - startNanos);
-			case COMPLETED -> finalElapsedNanos;
+	private static long currentElapsedNanos() {
+		return switch (status) {
+			case RUNNING -> savedElapsedNanos + (sessionStartNanos > 0L ? Math.max(0L, System.nanoTime() - sessionStartNanos) : 0L);
+			case COMPLETED -> savedElapsedNanos;
 			default -> 0L;
 		};
+	}
+
+	public static String formattedRta() {
+		long totalNanos = currentElapsedNanos();
 		long ms = Math.max(0L, totalNanos / 1_000_000L);
 		long hours = ms / 3_600_000L;
 		long minutes = (ms / 60_000L) % 60L;
@@ -185,15 +250,46 @@ public final class TimerController {
 
 	private static void resetAndArm(String worldKey) {
 		activeWorldKey = worldKey;
-		startNanos = 0L;
-		finalElapsedNanos = 0L;
+		savedElapsedNanos = 0L;
+		sessionStartNanos = 0L;
 		status = TimerStatus.IDLE;
+		savePersistedState();
+	}
+
+	private static void clearStateFields() {
+		activeWorldKey = null;
+		savedElapsedNanos = 0L;
+		sessionStartNanos = 0L;
+		status = TimerStatus.NONE;
 	}
 
 	private static void clear() {
-		activeWorldKey = null;
-		startNanos = 0L;
-		finalElapsedNanos = 0L;
-		status = TimerStatus.NONE;
+		clearStateFields();
+		try {
+			Files.deleteIfExists(timerStatePath());
+		} catch (IOException ignored) {
+		}
+	}
+
+	private static void savePersistedState() {
+		if (activeWorldKey == null || status == TimerStatus.NONE) {
+			return;
+		}
+		PersistedTimer state = new PersistedTimer();
+		state.worldKey = activeWorldKey;
+		state.status = status;
+		state.elapsedNanos = savedElapsedNanos;
+		Path path = timerStatePath();
+		try {
+			Files.createDirectories(path.getParent());
+			try (Writer writer = Files.newBufferedWriter(path)) {
+				GSON.toJson(state, writer);
+			}
+		} catch (IOException ignored) {
+		}
+	}
+
+	private static Path timerStatePath() {
+		return FabricLoader.getInstance().getConfigDir().resolve("toolx-timer.json");
 	}
 }

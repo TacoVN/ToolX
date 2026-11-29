@@ -26,6 +26,7 @@ public final class ThinModeHud {
 	private static final float COUNTER_TEXT_SCALE = 2.0F;
 	private static final int COUNTER_GAP = 8;
 	private static final int STRIP_GAP = 12;
+	private static final float STRIP_HOTBAR_WIDTH = 244.0F;
 	private static final double SNAP_THRESHOLD = 6.0;
 
 	public record DebugSpace(
@@ -44,7 +45,7 @@ public final class ThinModeHud {
 		NONE,
 		C_COUNTER,
 		E_COUNTER,
-		PIE
+		PIE_CHART
 	}
 
 	private static boolean cVisible;
@@ -69,8 +70,6 @@ public final class ThinModeHud {
 	private static DragTarget dragTarget = DragTarget.NONE;
 	private static double dragOffsetX;
 	private static double dragOffsetY;
-	private static double lastChatMouseX = -1.0;
-	private static double lastChatMouseY = -1.0;
 
 	private ThinModeHud() {
 	}
@@ -97,13 +96,6 @@ public final class ThinModeHud {
 		pieVisible = false;
 		dragTarget = DragTarget.NONE;
 		lastSpace = null;
-	}
-
-	public static void markPieChartHidden() {
-		pieVisible = false;
-		if (dragTarget == DragTarget.PIE) {
-			dragTarget = DragTarget.NONE;
-		}
 	}
 
 	public static boolean shouldRenderThinLayout(@Nullable Minecraft minecraft) {
@@ -151,30 +143,163 @@ public final class ThinModeHud {
 		return buildDebugSpace(window, guiScale, debugScale, Math.max(1, debugWidth), Math.max(1, debugHeight));
 	}
 
-	public static float thinF3ScaleRatio(@Nullable Minecraft minecraft) {
-		if (!shouldRenderThinLayout(minecraft)) {
+	public static float computeStripHotbarScale(@Nullable Minecraft minecraft, float eased) {
+		if (eased <= 0.0005F || minecraft == null || minecraft.getWindow() == null || minecraft.getWindow().getHeight() <= 0) {
 			return 1.0F;
 		}
 		Window window = minecraft.getWindow();
-		int physThinW = Math.round(window.getHeight() * THIN_ASPECT);
-		int guiScale = Math.max(1, window.getGuiScale());
-		int debugScale = resolveDebugScale(minecraft, window, guiScale);
-		int effectiveDebugScale = (debugScale < guiScale && debugScale > 0) ? debugScale : guiScale;
-		int targetF3Scale = Math.min(effectiveDebugScale, Math.max(1, physThinW / 320));
-		return (float) targetF3Scale / (float) effectiveDebugScale;
+		float stripGuiW = (float) Math.round(window.getHeight() * THIN_ASPECT) / (float) Math.max(1, window.getGuiScale());
+		float targetScale = Math.clamp(stripGuiW / STRIP_HOTBAR_WIDTH, 0.25F, 1.0F);
+		return 1.0F + (targetScale - 1.0F) * eased;
 	}
 
-	public static int thinF3LogicalWidth(@Nullable Minecraft minecraft, int debugWidth) {
-		if (!shouldRenderThinLayout(minecraft)) {
-			return debugWidth;
+	public static boolean beginThinF3Transform(
+		@Nullable Minecraft minecraft,
+		GuiGraphicsExtractor graphics,
+		boolean isLeft,
+		int screenWidth
+	) {
+		if (!StripTransition.isThinVisualActive(minecraft) || minecraft == null || minecraft.getWindow() == null) {
+			return false;
+		}
+		float eased = StripTransition.easedProgress();
+		if (eased <= 0.0005F) {
+			return false;
+		}
+		DebugSpace space = computeDebugSpace(minecraft, graphics);
+		if (space == null) {
+			return false;
 		}
 		Window window = minecraft.getWindow();
+		int effectiveDebugScale = effectiveDebugScale(space);
 		int physThinW = Math.round(window.getHeight() * THIN_ASPECT);
-		int guiScale = Math.max(1, window.getGuiScale());
-		int debugScale = resolveDebugScale(minecraft, window, guiScale);
-		int effectiveDebugScale = (debugScale < guiScale && debugScale > 0) ? debugScale : guiScale;
+		float stripLeftExact = (float) space.physLeftBarW() / (float) effectiveDebugScale;
+		float stripRightExact = (float) (space.physLeftBarW() + physThinW) / (float) effectiveDebugScale;
+		float curLeft = stripLeftExact * eased;
+		float curRight = screenWidth - (screenWidth - stripRightExact) * eased;
+
 		int targetF3Scale = Math.min(effectiveDebugScale, Math.max(1, physThinW / 320));
-		return Math.max(1, physThinW / targetF3Scale);
+		float targetRatio = (float) targetF3Scale / (float) effectiveDebugScale;
+		float curScale = 1.0F + (targetRatio - 1.0F) * eased;
+
+		int scissorL = Math.round(curLeft);
+		int scissorR = Math.max(scissorL, Math.round(curRight));
+		graphics.enableScissor(scissorL, 0, scissorR, space.debugHeight());
+		graphics.pose().pushMatrix();
+		if (isLeft) {
+			graphics.pose().translate(curLeft, 0.0F);
+			if (curScale < 0.999F) {
+				graphics.pose().scale(curScale, curScale);
+			}
+		} else {
+			graphics.pose().translate(curRight, 0.0F);
+			if (curScale < 0.999F) {
+				graphics.pose().scale(curScale, curScale);
+			}
+			graphics.pose().translate((float) -screenWidth, 0.0F);
+		}
+		return true;
+	}
+
+	public static boolean beginThinDebugChartTransform(
+		GuiGraphicsExtractor graphics,
+		int left,
+		int width,
+		int bottom
+	) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (!StripTransition.isThinVisualActive(minecraft) || minecraft == null || minecraft.getWindow() == null) {
+			return false;
+		}
+		float eased = StripTransition.easedProgress();
+		if (eased <= 0.0005F) {
+			return false;
+		}
+		DebugSpace space = computeDebugSpace(minecraft, graphics);
+		if (space == null) {
+			return false;
+		}
+		int effectiveDebugScale = effectiveDebugScale(space);
+		int physThinW = Math.round(minecraft.getWindow().getHeight() * THIN_ASPECT);
+		float stripLeftExact = (float) space.physLeftBarW() / (float) effectiveDebugScale;
+		float stripRightExact = (float) (space.physLeftBarW() + physThinW) / (float) effectiveDebugScale;
+		float stripW = Math.max(1.0F, stripRightExact - stripLeftExact);
+
+		boolean isLeft = left == 0;
+		int screenWidth = isLeft ? space.debugWidth() : Math.max(space.debugWidth(), left + width);
+		float curLeft = stripLeftExact * eased;
+		float curRight = screenWidth - (screenWidth - stripRightExact) * eased;
+		float targetScale = Math.clamp((stripW * 0.5F) / Math.max(1.0F, (float) width), 0.15F, 1.0F);
+		float curScale = 1.0F + (targetScale - 1.0F) * eased;
+
+		int scissorL = Math.round(curLeft);
+		int scissorR = Math.max(scissorL, Math.round(curRight));
+		graphics.enableScissor(scissorL, 0, scissorR, Math.max(bottom, space.debugHeight()));
+		graphics.pose().pushMatrix();
+		if (isLeft) {
+			graphics.pose().translate(curLeft, (float) bottom);
+			if (curScale < 0.999F) {
+				graphics.pose().scale(curScale, curScale);
+			}
+			graphics.pose().translate(0.0F, (float) -bottom);
+		} else {
+			float origX = (float) (left + width);
+			float curX = origX + (stripRightExact - origX) * eased;
+			graphics.pose().translate(curX, (float) bottom);
+			if (curScale < 0.999F) {
+				graphics.pose().scale(curScale, curScale);
+			}
+			graphics.pose().translate(-origX, (float) -bottom);
+		}
+		return true;
+	}
+
+	public static boolean beginThinLightmapTransform(@Nullable Minecraft minecraft, GuiGraphicsExtractor graphics) {
+		if (!StripTransition.isThinVisualActive(minecraft) || minecraft == null || minecraft.getWindow() == null) {
+			return false;
+		}
+		float eased = StripTransition.easedProgress();
+		if (eased <= 0.0005F) {
+			return false;
+		}
+		DebugSpace space = computeDebugSpace(minecraft, graphics);
+		if (space == null) {
+			return false;
+		}
+		int effectiveDebugScale = effectiveDebugScale(space);
+		int physThinW = Math.round(minecraft.getWindow().getHeight() * THIN_ASPECT);
+		float stripLeftExact = (float) space.physLeftBarW() / (float) effectiveDebugScale;
+		float stripRightExact = (float) (space.physLeftBarW() + physThinW) / (float) effectiveDebugScale;
+		float stripW = Math.max(1.0F, stripRightExact - stripLeftExact);
+
+		float origX = (float) space.debugWidth();
+		float origY = (float) space.debugHeight();
+		float curLeft = stripLeftExact * eased;
+		float curRight = origX - (origX - stripRightExact) * eased;
+		float targetScale = Math.clamp((stripW * 0.5F) / 68.0F, 0.25F, 1.0F);
+		float curScale = 1.0F + (targetScale - 1.0F) * eased;
+
+		int scissorL = Math.round(curLeft);
+		int scissorR = Math.max(scissorL, Math.round(curRight));
+		graphics.enableScissor(scissorL, 0, scissorR, space.debugHeight());
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(curRight, origY);
+		if (curScale < 0.999F) {
+			graphics.pose().scale(curScale, curScale);
+		}
+		graphics.pose().translate(-origX, -origY);
+		return true;
+	}
+
+	public static void endThinF3Transform(GuiGraphicsExtractor graphics) {
+		graphics.pose().popMatrix();
+		graphics.disableScissor();
+	}
+
+	private static int effectiveDebugScale(DebugSpace space) {
+		return (space.debugScale() < space.guiScale() && space.debugScale() > 0)
+			? space.debugScale()
+			: space.guiScale();
 	}
 
 	private static int resolveDebugScale(Minecraft minecraft, Window window, int guiScale) {
@@ -183,7 +308,7 @@ public final class ThinModeHud {
 			return guiScale;
 		}
 		if (rawDebugScale == Options.AUTO_GUI_SCALE) {
-			return window.calculateScale(0, minecraft.isEnforceUnicode()) / 2;
+			return Math.max(1, window.calculateScale(0, minecraft.isEnforceUnicode()) / 2);
 		}
 		return window.calculateScale(rawDebugScale, minecraft.isEnforceUnicode());
 	}
@@ -210,13 +335,19 @@ public final class ThinModeHud {
 		);
 	}
 
+	public static void clearPieBounds() {
+		pieVisible = false;
+		if (dragTarget == DragTarget.PIE_CHART) {
+			dragTarget = DragTarget.NONE;
+		}
+	}
+
 	public static void extractCounters(@Nullable Minecraft minecraft, GuiGraphicsExtractor graphics) {
-		if (!shouldRenderThinLayout(minecraft) || minecraft.levelExtractor == null) {
+		if (!StripTransition.isThinVisualActive(minecraft) || minecraft.levelExtractor == null) {
 			cVisible = false;
 			eVisible = false;
-			if (dragTarget == DragTarget.C_COUNTER || dragTarget == DragTarget.E_COUNTER) {
-				dragTarget = DragTarget.NONE;
-			}
+			clearPieBounds();
+			dragTarget = DragTarget.NONE;
 			return;
 		}
 
@@ -237,6 +368,7 @@ public final class ThinModeHud {
 			eVisible = false;
 			return;
 		}
+		lastSpace = space;
 
 		int boxH = Math.round(9 * COUNTER_TEXT_SCALE) + COUNTER_PAD * 2;
 		int minX = MARGIN;
@@ -248,7 +380,6 @@ public final class ThinModeHud {
 		int defaultCY = Math.clamp(pairTopY, minY, maxY);
 		int defaultEY = Math.clamp(defaultCY + boxH + COUNTER_GAP, minY, maxY);
 
-		lastSpace = space;
 		ToolXConfig config = ToolXConfig.get();
 
 		if (cText != null) {
@@ -293,7 +424,10 @@ public final class ThinModeHud {
 	}
 
 	private static int resolveCounterX(double savedX, int boxW, int minX, int maxX, DebugSpace space) {
-		if (savedX <= -1.5) {
+		if (!Double.isFinite(savedX)) {
+			return Math.clamp(space.stripLeft() - boxW - STRIP_GAP, minX, maxX);
+		}
+		if (Math.abs(savedX - RIGHT_STRIP_SNAP) < 0.001) {
 			return Math.clamp(space.stripRight() + STRIP_GAP, minX, maxX);
 		}
 		if (savedX < 0.0) {
@@ -343,65 +477,96 @@ public final class ThinModeHud {
 		}
 	}
 
-	public static boolean beginPieChartOffset(
+	public static int resolveThinPieBackgroundColor(int originalColor) {
+		if (!StripTransition.isThinVisualActive(Minecraft.getInstance())) {
+			return originalColor;
+		}
+		float eased = StripTransition.easedProgress();
+		if (eased <= 0.0005F) {
+			return originalColor;
+		}
+		int alpha = Math.round(((originalColor >>> 24) & 0xFF) * (1.0F - eased));
+		return alpha <= 0 ? 0 : (alpha << 24) | (originalColor & 0x00FFFFFF);
+	}
+
+	public static boolean beginThinPieTransform(
 		GuiGraphicsExtractor graphics,
-		int origX,
-		int origY,
+		int origX0,
+		int origY0,
 		int boxW,
 		int boxH,
 		int debugWidth,
 		int debugHeight
 	) {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (!shouldRenderThinLayout(minecraft)) {
-			markPieChartHidden();
+		if (minecraft == null || minecraft.getWindow() == null || minecraft.options == null) {
+			clearPieBounds();
+			return false;
+		}
+		if (!StripTransition.isThinVisualActive(minecraft)) {
+			clearPieBounds();
+			return false;
+		}
+		float eased = StripTransition.easedProgress();
+		if (eased <= 0.0005F) {
+			clearPieBounds();
 			return false;
 		}
 
 		DebugSpace space = computeDebugSpace(minecraft, debugWidth, debugHeight);
+		int rightBarW = Math.max(0, space.debugWidth() - space.stripRight());
+		if (rightBarW < 40) {
+			clearPieBounds();
+			return false;
+		}
+
+		float availW = Math.max(40.0F, (float) (rightBarW - STRIP_GAP * 2));
+		float availH = Math.max(60.0F, (float) (space.debugHeight() - MARGIN * 2));
+		float targetScale = Math.clamp(
+			Math.min(availW / (float) Math.max(1, boxW), availH / (float) Math.max(1, boxH)),
+			0.30F,
+			1.0F
+		);
+		int targetW = Math.round(boxW * targetScale);
+		int targetH = Math.round(boxH * targetScale);
+
 		int minX = MARGIN;
 		int minY = MARGIN;
-		int maxX = Math.max(minX, space.debugWidth() - boxW - MARGIN);
-		int maxY = Math.max(minY, space.debugHeight() - boxH - MARGIN);
+		int maxX = Math.max(minX, space.debugWidth() - targetW - MARGIN);
+		int maxY = Math.max(minY, space.debugHeight() - targetH - MARGIN);
+		int defaultX = Math.clamp(space.stripRight() + (rightBarW - targetW) / 2, minX, maxX);
+		int defaultY = Math.clamp((space.debugHeight() - targetH) / 2, minY, maxY);
 
 		ToolXConfig config = ToolXConfig.get();
-		int defaultX = Math.round((space.stripRight() + space.debugWidth() - boxW) * 0.5F);
-		int targetX = config.thinPieChartX < 0.0
-			? Math.clamp(defaultX, minX, maxX)
-			: (int) Math.round(minX + Math.clamp(config.thinPieChartX, 0.0, 1.0) * (maxX - minX));
-		int targetY = config.thinPieChartY < 0.0
-			? (int) Math.round((minY + maxY) * 0.5)
-			: (int) Math.round(minY + Math.clamp(config.thinPieChartY, 0.0, 1.0) * (maxY - minY));
+		float targetX = config.thinPieX < 0.0
+			? defaultX
+			: (float) (minX + Math.clamp(config.thinPieX, 0.0, 1.0) * (maxX - minX));
+		float targetY = config.thinPieY < 0.0
+			? defaultY
+			: (float) (minY + Math.clamp(config.thinPieY, 0.0, 1.0) * (maxY - minY));
 
-		pieVisible = true;
-		pieX = targetX;
-		pieY = targetY;
-		pieW = boxW;
-		pieH = boxH;
+		float curScale = 1.0F + (targetScale - 1.0F) * eased;
+		float curX = origX0 + (targetX - origX0) * eased;
+		float curY = origY0 + (targetY - origY0) * eased;
+
 		lastSpace = space;
+		pieVisible = true;
+		pieX = Math.round(curX);
+		pieY = Math.round(curY);
+		pieW = Math.round(boxW * curScale);
+		pieH = Math.round(boxH * curScale);
 
-		float slideX = StripTransition.horizontalSlideOffset(targetX, boxW, space.debugWidth());
 		graphics.pose().pushMatrix();
-		graphics.pose().translate((float) (targetX - origX) + slideX, (float) (targetY - origY));
+		graphics.pose().translate(curX, curY);
+		if (curScale != 1.0F) {
+			graphics.pose().scale(curScale, curScale);
+		}
+		graphics.pose().translate((float) -origX0, (float) -origY0);
 		return true;
 	}
 
-	public static void endPieChartOffset(GuiGraphicsExtractor graphics) {
+	public static void endThinPieTransform(GuiGraphicsExtractor graphics) {
 		graphics.pose().popMatrix();
-		Minecraft minecraft = Minecraft.getInstance();
-		if (pieVisible && minecraft.gui != null && minecraft.gui.screen() instanceof ChatScreen) {
-			boolean active = dragTarget == DragTarget.PIE
-				|| (dragTarget == DragTarget.NONE
-					&& !EyeMeasurementHud.isDragging()
-					&& !TimerHud.isDragging()
-					&& !ResourceTrackerHud.isDragging()
-					&& lastChatMouseX >= 0.0
-					&& !(cVisible && isInside(lastChatMouseX, lastChatMouseY, cX, cY, cW, cH))
-					&& !(eVisible && isInside(lastChatMouseX, lastChatMouseY, eX, eY, eW, eH))
-					&& isInside(lastChatMouseX, lastChatMouseY, pieX, pieY, pieW, pieH));
-			graphics.nextStratum();
-			graphics.outline(pieX, pieY, pieW, pieH, active ? ACTIVE_BORDER_COLOR : IDLE_CHAT_BORDER_COLOR);
-		}
 	}
 
 	public static boolean onChatMouseClicked(double mouseX, double mouseY, int button) {
@@ -418,7 +583,7 @@ public final class ThinModeHud {
 		} else if (eVisible && isInside(scaledX, scaledY, eX, eY, eW, eH)) {
 			hit = DragTarget.E_COUNTER;
 		} else if (pieVisible && isInside(scaledX, scaledY, pieX, pieY, pieW, pieH)) {
-			hit = DragTarget.PIE;
+			hit = DragTarget.PIE_CHART;
 		}
 
 		if (hit == DragTarget.NONE) {
@@ -430,13 +595,13 @@ public final class ThinModeHud {
 			int hitX = switch (hit) {
 				case C_COUNTER -> cX;
 				case E_COUNTER -> eX;
-				case PIE -> pieX;
+				case PIE_CHART -> pieX;
 				default -> 0;
 			};
 			int hitY = switch (hit) {
 				case C_COUNTER -> cY;
 				case E_COUNTER -> eY;
-				case PIE -> pieY;
+				case PIE_CHART -> pieY;
 				default -> 0;
 			};
 			dragOffsetX = scaledX - hitX;
@@ -454,8 +619,8 @@ public final class ThinModeHud {
 				config.thinECounterX = LEFT_STRIP_SNAP;
 				config.thinECounterY = -1.0;
 			} else {
-				config.thinPieChartX = -1.0;
-				config.thinPieChartY = -1.0;
+				config.thinPieX = -1.0;
+				config.thinPieY = -1.0;
 			}
 			config.save();
 			return true;
@@ -467,39 +632,36 @@ public final class ThinModeHud {
 	public static void onChatRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		if (!shouldRenderThinLayout(Minecraft.getInstance()) || lastSpace == null) {
 			dragTarget = DragTarget.NONE;
-			lastChatMouseX = -1.0;
-			lastChatMouseY = -1.0;
 			return;
 		}
 
 		float scale = lastSpace.scale() > 0.0F ? lastSpace.scale() : 1.0F;
 		double scaledMouseX = mouseX / (double) scale;
 		double scaledMouseY = mouseY / (double) scale;
-		lastChatMouseX = scaledMouseX;
-		lastChatMouseY = scaledMouseY;
 
 		if (dragTarget == DragTarget.C_COUNTER && cVisible) {
 			applyDrag(scaledMouseX, scaledMouseY, cW, cH, DragTarget.C_COUNTER);
 		} else if (dragTarget == DragTarget.E_COUNTER && eVisible) {
 			applyDrag(scaledMouseX, scaledMouseY, eW, eH, DragTarget.E_COUNTER);
-		} else if (dragTarget == DragTarget.PIE && pieVisible) {
-			applyDrag(scaledMouseX, scaledMouseY, pieW, pieH, DragTarget.PIE);
+		} else if (dragTarget == DragTarget.PIE_CHART && pieVisible) {
+			applyDrag(scaledMouseX, scaledMouseY, pieW, pieH, DragTarget.PIE_CHART);
 		}
 
 		boolean canHover = dragTarget == DragTarget.NONE
 			&& !EyeMeasurementHud.isDragging()
-			&& !TimerHud.isDragging()
-			&& !ResourceTrackerHud.isDragging();
+			&& !TimerHud.isDragging();
 		boolean cHovered = canHover && cVisible && isInside(scaledMouseX, scaledMouseY, cX, cY, cW, cH);
 		boolean eHovered = canHover && !cHovered && eVisible && isInside(scaledMouseX, scaledMouseY, eX, eY, eW, eH);
+		boolean pieHovered = canHover && !cHovered && !eHovered && pieVisible && isInside(scaledMouseX, scaledMouseY, pieX, pieY, pieW, pieH);
 
 		if (cVisible) {
-			boolean active = dragTarget == DragTarget.C_COUNTER || cHovered;
-			drawChatOutline(graphics, scale, cX, cY, cW, cH, active);
+			drawChatOutline(graphics, scale, cX, cY, cW, cH, dragTarget == DragTarget.C_COUNTER || cHovered);
 		}
 		if (eVisible) {
-			boolean active = dragTarget == DragTarget.E_COUNTER || eHovered;
-			drawChatOutline(graphics, scale, eX, eY, eW, eH, active);
+			drawChatOutline(graphics, scale, eX, eY, eW, eH, dragTarget == DragTarget.E_COUNTER || eHovered);
+		}
+		if (pieVisible) {
+			drawChatOutline(graphics, scale, pieX, pieY, pieW, pieH, dragTarget == DragTarget.PIE_CHART || pieHovered);
 		}
 	}
 
@@ -526,17 +688,17 @@ public final class ThinModeHud {
 		int maxY = Math.max(minY, space.debugHeight() - boxH - MARGIN);
 
 		double clampedX = snapX(Math.clamp(scaledMouseX - dragOffsetX, minX, maxX), minX, maxX, boxW, space);
-		double clampedY = target == DragTarget.PIE
+		double clampedY = target == DragTarget.PIE_CHART
 			? snapPieY(Math.clamp(scaledMouseY - dragOffsetY, minY, maxY), minY, maxY)
 			: snapCounterY(Math.clamp(scaledMouseY - dragOffsetY, minY, maxY), minY, maxY, boxH, space);
 
 		double normX = maxX > minX ? (clampedX - minX) / (maxX - minX) : 0.0;
 		double normY = maxY > minY ? (clampedY - minY) / (maxY - minY) : 0.5;
-
 		ToolXConfig config = ToolXConfig.get();
-		if (target == DragTarget.PIE) {
-			config.thinPieChartX = normX;
-			config.thinPieChartY = normY;
+
+		if (target == DragTarget.PIE_CHART) {
+			config.thinPieX = normX;
+			config.thinPieY = normY;
 			pieX = (int) Math.round(clampedX);
 			pieY = (int) Math.round(clampedY);
 			return;
@@ -596,14 +758,8 @@ public final class ThinModeHud {
 		int pairTopY = (space.debugHeight() - pairH) / 2;
 		int defaultCY = Math.clamp(pairTopY, min, max);
 		int defaultEY = Math.clamp(defaultCY + boxH + COUNTER_GAP, min, max);
-		double[] anchors = {
-			min,
-			defaultCY,
-			(min + max) * 0.5,
-			defaultEY,
-			max
-		};
-		for (double anchor : anchors) {
+		double center = (min + max) * 0.5;
+		for (double anchor : new double[]{min, defaultCY, center, defaultEY, max}) {
 			if (Math.abs(value - anchor) <= SNAP_THRESHOLD) {
 				return anchor;
 			}
@@ -615,15 +771,11 @@ public final class ThinModeHud {
 		if (max <= min) {
 			return min;
 		}
-		if (Math.abs(value - min) <= SNAP_THRESHOLD) {
-			return min;
-		}
 		double center = (min + max) * 0.5;
-		if (Math.abs(value - center) <= SNAP_THRESHOLD) {
-			return center;
-		}
-		if (Math.abs(value - max) <= SNAP_THRESHOLD) {
-			return max;
+		for (double anchor : new double[]{min, center, max}) {
+			if (Math.abs(value - anchor) <= SNAP_THRESHOLD) {
+				return anchor;
+			}
 		}
 		return value;
 	}

@@ -22,6 +22,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -41,12 +42,12 @@ public final class EyeMeasurementHud {
 	private static final float EYE_ZOOM_CROP_HEIGHT_FRAC = 0.40F;
 
 	private static final int MARGIN = 4;
-	private static final int PADDING_X = 3;
-	private static final int PADDING_Y = 3;
+	private static final int PADDING_X = 6;
+	private static final int PADDING_Y = 5;
 	private static final int ICON_SIZE = 16;
 	private static final int SPEED_ICON_SIZE = 18;
-	private static final int ICON_TEXT_GAP = 3;
-	private static final int TEXT_HEIGHT = 9;
+	private static final int ICON_TEXT_GAP = 4;
+	private static final int TEXT_VISUAL_HEIGHT = 8;
 	private static final int COL_GAP = 10;
 	private static final double SNAP_THRESHOLD = 6.0;
 
@@ -157,7 +158,7 @@ public final class EyeMeasurementHud {
 	}
 
 	public static void captureEyeZoomFrame(@Nullable Minecraft minecraft) {
-		if (!EyeMeasurementController.isMeasuring()) {
+		if (!EyeMeasurementController.isMeasuring() && !StripTransition.isEyeVisualActive(minecraft)) {
 			if (eyeZoomTexture != null || eyeZoomTextureView != null) {
 				closeZoomResources();
 			}
@@ -235,7 +236,8 @@ public final class EyeMeasurementHud {
 		}
 
 		if ((minecraft.gui.hud.isHidden() && minecraft.gui.screen() == null)
-			|| TimerHud.isOptionsScreen(minecraft.gui.screen())) {
+			|| TimerHud.isOptionsScreen(minecraft.gui.screen())
+			|| minecraft.gui.screen() instanceof LevelLoadingScreen) {
 			visible = false;
 			zoomVisible = false;
 			dragTarget = DragTarget.NONE;
@@ -275,12 +277,22 @@ public final class EyeMeasurementHud {
 
 		if (shouldRenderMeasureLayout(minecraft)) {
 			extractMeasureCrosshair(window, graphics);
+		}
+		if (StripTransition.isEyeVisualActive(minecraft) && inOverworld) {
 			extractEyeZoomBox(minecraft, graphics, guiWidth, guiHeight, stripLeft, scale, scaled);
 		} else {
 			zoomVisible = false;
 			if (dragTarget == DragTarget.EYE_ZOOM) {
 				dragTarget = DragTarget.NONE;
 			}
+		}
+
+		if (StripTransition.isStripModeActive(minecraft) || StripTransition.easedProgress() > 0.0005F) {
+			visible = false;
+			if (dragTarget == DragTarget.HUD) {
+				dragTarget = DragTarget.NONE;
+			}
+			return;
 		}
 
 		Result result = EyeMeasurementController.lastResult();
@@ -335,14 +347,17 @@ public final class EyeMeasurementHud {
 		int[] visualTextWidths = new int[colTexts.length];
 		int totalColsWidth = 0;
 		for (int i = 0; i < colTexts.length; i++) {
-			visualTextWidths[i] = Math.max(0, font.width(colTexts[i]) - 1);
+			visualTextWidths[i] = Math.max(1, font.width(colTexts[i]) - 1);
 			int baseIconWidth = (i == 2) ? SPEED_ICON_SIZE : ICON_SIZE;
 			colWidths[i] = Math.max(baseIconWidth, visualTextWidths[i]);
 			totalColsWidth += colWidths[i];
 		}
+		int effectiveScale = (space.debugScale() < space.guiScale() && space.debugScale() > 0)
+			? space.debugScale()
+			: space.guiScale();
 
 		int width = PADDING_X * 2 + totalColsWidth + COL_GAP * (colTexts.length - 1);
-		int height = PADDING_Y * 2 + ICON_SIZE + ICON_TEXT_GAP + TEXT_HEIGHT;
+		int height = PADDING_Y * 2 + ICON_SIZE + ICON_TEXT_GAP + TEXT_VISUAL_HEIGHT;
 		int minX = MARGIN;
 		int minY = MARGIN;
 		int maxX = Math.max(minX, guiWidth - width - MARGIN);
@@ -371,11 +386,13 @@ public final class EyeMeasurementHud {
 			int colX = boxX + PADDING_X;
 
 			for (int i = 0; i < colTexts.length; i++) {
+				float cellCenterX = colX + colWidths[i] * 0.5F;
 				if (i == 2) {
-					int speedX = colX + Math.round((colWidths[i] - SPEED_ICON_SIZE) / 2.0F) - 1;
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, speedSprite, speedX, iconY - 2, SPEED_ICON_SIZE, SPEED_ICON_SIZE);
+					int speedX = Math.round(cellCenterX - 8.5F);
+					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, speedSprite, speedX, iconY - 1, SPEED_ICON_SIZE, SPEED_ICON_SIZE);
 				} else {
-					int iconX = colX + Math.round((colWidths[i] - ICON_SIZE) / 2.0F);
+					float iconOpticalOffset = (i == 4) ? 8.5F : 8.0F;
+					int iconX = Math.round(cellCenterX - iconOpticalOffset);
 					switch (i) {
 						case 0 -> graphics.fakeItem(grassIcon, iconX, iconY);
 						case 1 -> graphics.fakeItem(netherrackIcon, iconX, iconY);
@@ -384,8 +401,11 @@ public final class EyeMeasurementHud {
 					}
 				}
 
-				int textX = colX + Math.round((colWidths[i] - visualTextWidths[i]) / 2.0F);
-				graphics.text(font, colTexts[i], textX, textY, TEXT_BASE_COLOR);
+				float textX = Math.round((cellCenterX - visualTextWidths[i] * 0.5F) * effectiveScale) / (float) effectiveScale;
+				graphics.pose().pushMatrix();
+				graphics.pose().translate(textX, (float) textY);
+				graphics.text(font, colTexts[i], 0, 0, TEXT_BASE_COLOR);
+				graphics.pose().popMatrix();
 				colX += colWidths[i] + COL_GAP;
 			}
 		} finally {
@@ -425,11 +445,13 @@ public final class EyeMeasurementHud {
 		int maxY = Math.max(minY, guiHeight - boxH);
 
 		ToolXConfig config = ToolXConfig.get();
+		int defaultBoxX = minX;
+		int defaultBoxY = Math.clamp((guiHeight - boxH) / 2, minY, maxY);
 		int boxX = config.eyeZoomBoxX < 0.0
-			? minX
+			? defaultBoxX
 			: (int) Math.round(minX + Math.clamp(config.eyeZoomBoxX, 0.0, 1.0) * (maxX - minX));
 		int boxY = config.eyeZoomBoxY < 0.0
-			? minY
+			? defaultBoxY
 			: (int) Math.round(minY + Math.clamp(config.eyeZoomBoxY, 0.0, 1.0) * (maxY - minY));
 
 		zoomVisible = true;
@@ -480,8 +502,9 @@ public final class EyeMeasurementHud {
 			int bandHalf = Math.max(4, Math.round(4.5F * textScale) + 2);
 
 			graphics.fill(boxX, midY - bandHalf, boxX + boxW, midY + bandHalf, ZOOM_RULER_BG);
+			int halfCols = EYE_ZOOM_COLS / 2;
 			for (int i = 1; i < EYE_ZOOM_COLS; i++) {
-				if (i == EYE_ZOOM_COLS / 2) {
+				if (i == halfCols) {
 					continue;
 				}
 				int tickX = boxX + i * colW;
@@ -489,7 +512,6 @@ public final class EyeMeasurementHud {
 			}
 			graphics.fill(centerLineX, boxY, centerLineX + 1, boxY + boxH, ZOOM_CENTER_LINE);
 
-			int halfCols = EYE_ZOOM_COLS / 2;
 			for (int i = 0; i < EYE_ZOOM_COLS; i++) {
 				int number = i < halfCols ? (halfCols - i) : (i - halfCols + 1);
 				String label = Integer.toString(number);
@@ -533,9 +555,10 @@ public final class EyeMeasurementHud {
 		double safeScale = lastScale > 0.0F ? lastScale : 1.0F;
 		double scaledMouseX = mouseX / safeScale;
 		double scaledMouseY = mouseY / safeScale;
+		boolean zoomInteractive = zoomVisible && shouldRenderMeasureLayout(Minecraft.getInstance());
 
 		DragTarget hit = DragTarget.NONE;
-		if (zoomVisible && isInside(scaledMouseX, scaledMouseY, zoomX, zoomY, zoomW, zoomH)) {
+		if (zoomInteractive && isInside(scaledMouseX, scaledMouseY, zoomX, zoomY, zoomW, zoomH)) {
 			hit = DragTarget.EYE_ZOOM;
 		} else if (visible && isInside(scaledMouseX, scaledMouseY, lastX, lastY, lastWidth, lastHeight)) {
 			hit = DragTarget.HUD;
@@ -569,7 +592,8 @@ public final class EyeMeasurementHud {
 	}
 
 	public static void onChatRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		if (!visible && !zoomVisible) {
+		boolean zoomInteractive = zoomVisible && shouldRenderMeasureLayout(Minecraft.getInstance());
+		if (!visible && !zoomInteractive) {
 			dragTarget = DragTarget.NONE;
 			return;
 		}
@@ -578,7 +602,7 @@ public final class EyeMeasurementHud {
 		double scaledMouseX = mouseX / safeScale;
 		double scaledMouseY = mouseY / safeScale;
 
-		if (dragTarget == DragTarget.EYE_ZOOM && zoomVisible) {
+		if (dragTarget == DragTarget.EYE_ZOOM && zoomInteractive) {
 			applyDrag(scaledMouseX, scaledMouseY, zoomW, zoomH, true);
 		} else if (dragTarget == DragTarget.HUD && visible) {
 			applyDrag(scaledMouseX, scaledMouseY, lastWidth, lastHeight, false);
@@ -591,13 +615,12 @@ public final class EyeMeasurementHud {
 			}
 			boolean blockedByHigher = ThinModeHud.isHovered(mouseX, mouseY);
 			boolean zoomActive = false;
-			if (zoomVisible) {
+			if (zoomInteractive) {
 				zoomActive = dragTarget == DragTarget.EYE_ZOOM
 					|| (dragTarget == DragTarget.NONE
 						&& !blockedByHigher
 						&& !ThinModeHud.isDragging()
 						&& !TimerHud.isDragging()
-						&& !ResourceTrackerHud.isDragging()
 						&& isInside(scaledMouseX, scaledMouseY, zoomX, zoomY, zoomW, zoomH));
 				graphics.outline(zoomX, zoomY, zoomW, zoomH, zoomActive ? HOVER_BORDER_COLOR : IDLE_CHAT_BORDER_COLOR);
 			}
@@ -608,7 +631,6 @@ public final class EyeMeasurementHud {
 						&& !zoomActive
 						&& !ThinModeHud.isDragging()
 						&& !TimerHud.isDragging()
-						&& !ResourceTrackerHud.isDragging()
 						&& isInside(scaledMouseX, scaledMouseY, lastX, lastY, lastWidth, lastHeight));
 				graphics.outline(lastX, lastY, lastWidth, lastHeight, hudActive ? HOVER_BORDER_COLOR : IDLE_CHAT_BORDER_COLOR);
 			}
@@ -623,7 +645,8 @@ public final class EyeMeasurementHud {
 		int maxX = Math.max(minX, lastGuiWidth - boxW - (isZoomBox ? 0 : MARGIN));
 		int maxY = Math.max(minY, lastGuiHeight - boxH - (isZoomBox ? 0 : MARGIN));
 
-		double clampedX = snapX(Math.clamp(scaledMouseX - dragOffsetX, minX, maxX), minX, maxX, boxW);
+		boolean includeStripAnchors = isZoomBox || StripTransition.isStripModeActive(Minecraft.getInstance());
+		double clampedX = snapX(Math.clamp(scaledMouseX - dragOffsetX, minX, maxX), minX, maxX, boxW, includeStripAnchors);
 		double clampedY = snapAxis(Math.clamp(scaledMouseY - dragOffsetY, minY, maxY), minY, maxY);
 
 		double normX = maxX > minX ? (clampedX - minX) / (maxX - minX) : 0.0;
@@ -643,17 +666,13 @@ public final class EyeMeasurementHud {
 		}
 	}
 
-	private static double snapX(double value, int min, int max, int boxW) {
+	private static double snapX(double value, int min, int max, int boxW, boolean includeStripAnchors) {
 		if (max <= min) {
 			return min;
 		}
-		double[] anchors = {
-			min,
-			(min + max) * 0.5,
-			max,
-			lastStripLeft - boxW,
-			lastStripRight
-		};
+		double[] anchors = includeStripAnchors
+			? new double[]{min, (min + max) * 0.5, max, lastStripLeft - boxW, lastStripRight}
+			: new double[]{min, (min + max) * 0.5, max};
 		for (double anchor : anchors) {
 			double clampedAnchor = Math.clamp(anchor, min, max);
 			if (Math.abs(value - clampedAnchor) <= SNAP_THRESHOLD) {

@@ -1,6 +1,5 @@
 package com.toolx.mixin;
 
-import com.mojang.blaze3d.platform.Window;
 import com.toolx.EyeMeasurementController;
 import com.toolx.KeyBindsController;
 import com.toolx.PieChartController;
@@ -8,6 +7,7 @@ import com.toolx.gui.TimerHud;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.Screen;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
@@ -30,19 +30,32 @@ public abstract class GuiMixin {
 	@Inject(method = "setScreen", at = @At("TAIL"))
 	private void toolx$onScreenChanged(Screen requested, CallbackInfo info) {
 		PieChartController.onScreenChanged(this.minecraft, this.screen);
-		EyeMeasurementController.onScreenChanged(this.screen);
+		EyeMeasurementController.onScreenChanged(this.minecraft, this.screen);
 		KeyBindsController.syncWindowsKeySuppression(this.minecraft);
+	}
+
+	@Inject(method = "handleKeybinds", at = @At("HEAD"))
+	private void toolx$blockNonEssentialGuiKeybindsDuringMeasure(CallbackInfo info) {
+		if (!EyeMeasurementController.isMeasuring() || this.minecraft.options == null) {
+			return;
+		}
+		while (this.minecraft.options.keyToggleGui.consumeClick()) {
+		}
+		while (this.minecraft.options.keyAdvancements.consumeClick()) {
+		}
+		while (this.minecraft.options.keySocialInteractions.consumeClick()) {
+		}
 	}
 
 	@Redirect(
 		method = "extractRenderState",
 		at = @At(
 			value = "INVOKE",
-			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;applyCursor(Lcom/mojang/blaze3d/platform/Window;)V"
+			target = "Lnet/minecraft/client/gui/Hud;extractDebugOverlay(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
 		)
 	)
-	private void toolx$renderTimerBeforeCursor(GuiGraphicsExtractor graphics, Window window) {
+	private void toolx$renderTimerBeforeDebugOverlay(Hud hud, GuiGraphicsExtractor graphics) {
 		TimerHud.extractRenderState(this.minecraft, graphics);
-		graphics.applyCursor(window);
+		hud.extractDebugOverlay(graphics);
 	}
 }

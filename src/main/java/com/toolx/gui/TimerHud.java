@@ -84,9 +84,6 @@ public final class TimerHud {
 		if (StripTransition.isStripModeActive(minecraft) || StripTransition.easedProgress() > 0.0005F) {
 			return false;
 		}
-		if (minecraft.debugEntries != null && minecraft.debugEntries.isOverlayVisible()) {
-			return false;
-		}
 		Screen screen = minecraft.gui.screen();
 		if (isOptionsScreen(screen) || screen instanceof LevelLoadingScreen) {
 			return false;
@@ -182,6 +179,7 @@ public final class TimerHud {
 		} finally {
 			graphics.pose().popMatrix();
 		}
+		graphics.nextStratum();
 	}
 
 	public static boolean onChatMouseClicked(double mouseX, double mouseY, int button) {
@@ -223,7 +221,6 @@ public final class TimerHud {
 		chatHovered = !dragging
 			&& !ThinModeHud.isDragging()
 			&& !EyeMeasurementHud.isDragging()
-			&& !ResourceTrackerHud.isDragging()
 			&& !ThinModeHud.isHovered(mouseX, mouseY)
 			&& !EyeMeasurementHud.isHovered(mouseX, mouseY)
 			&& isInside(scaledMouseX, scaledMouseY, lastX, lastY, lastW, lastH);

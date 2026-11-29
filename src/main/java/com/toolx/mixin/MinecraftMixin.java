@@ -4,7 +4,6 @@ import com.toolx.EyeMeasurementController;
 import com.toolx.KeyBindsController;
 import com.toolx.PieChartController;
 import com.toolx.TimerController;
-import com.toolx.gui.ResourceTrackerHud;
 import com.toolx.gui.StripTransition;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
@@ -39,6 +38,18 @@ public abstract class MinecraftMixin {
 		EyeMeasurementController.onClientTick(self);
 		TimerController.onClientTick(self);
 		KeyBindsController.syncWindowsKeySuppression(self);
+	}
+
+	@Inject(method = "handleKeybinds", at = @At("HEAD"))
+	private void toolx$blockPerspectiveAndInventoryDuringMeasure(CallbackInfo info) {
+		Minecraft self = (Minecraft) (Object) this;
+		if (!EyeMeasurementController.isMeasuring() || self.options == null) {
+			return;
+		}
+		while (self.options.keyTogglePerspective.consumeClick()) {
+		}
+		while (self.options.keyInventory.consumeClick()) {
+		}
 	}
 
 	@Inject(
@@ -78,23 +89,23 @@ public abstract class MinecraftMixin {
 
 	@Inject(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V", at = @At("HEAD"))
 	private void toolx$resetPieTrackingOnDisconnect(Screen screen, boolean keepResourcePacks, boolean stopSound, CallbackInfo info) {
-		PieChartController.resetTracking((Minecraft) (Object) this);
-		EyeMeasurementController.reset();
+		Minecraft self = (Minecraft) (Object) this;
+		PieChartController.resetTracking(self);
+		EyeMeasurementController.reset(self);
 		TimerController.onDisconnect();
-		ResourceTrackerHud.resetState();
 		KeyBindsController.resetTransientState();
-		KeyBindsController.releaseWindowsKeySuppression((Minecraft) (Object) this);
+		KeyBindsController.releaseWindowsKeySuppression(self);
 		StripTransition.snapOff();
 	}
 
 	@Inject(method = "clearClientLevel(Lnet/minecraft/client/gui/screens/Screen;)V", at = @At("HEAD"))
 	private void toolx$resetPieTrackingOnClearLevel(Screen screen, CallbackInfo info) {
-		PieChartController.resetTracking((Minecraft) (Object) this);
-		EyeMeasurementController.reset();
+		Minecraft self = (Minecraft) (Object) this;
+		PieChartController.resetTracking(self);
+		EyeMeasurementController.reset(self);
 		TimerController.onDisconnect();
-		ResourceTrackerHud.resetState();
 		KeyBindsController.resetTransientState();
-		KeyBindsController.releaseWindowsKeySuppression((Minecraft) (Object) this);
+		KeyBindsController.releaseWindowsKeySuppression(self);
 		StripTransition.snapOff();
 	}
 }

@@ -6,7 +6,6 @@ import com.toolx.KeyBindsController;
 import com.toolx.PieChartController;
 import com.toolx.TimerController;
 import com.toolx.gui.EyeMeasurementHud;
-import com.toolx.gui.ResourceTrackerHud;
 import com.toolx.gui.ThinModeHud;
 import com.toolx.gui.TimerHud;
 import net.minecraft.client.Minecraft;
@@ -66,7 +65,7 @@ public abstract class MouseHandlerMixin {
 	}
 
 	@Inject(method = "onButton", at = @At("TAIL"))
-	private void toolx$handleRadarMouse(long handle, MouseButtonInfo rawButtonInfo, int action, CallbackInfo info) {
+	private void toolx$handleModeMouse(long handle, MouseButtonInfo rawButtonInfo, int action, CallbackInfo info) {
 		if (handle == 0L || handle != this.minecraft.getWindow().handle()) {
 			return;
 		}
@@ -74,7 +73,6 @@ public abstract class MouseHandlerMixin {
 			ThinModeHud.endDrag();
 			EyeMeasurementHud.endDrag();
 			TimerHud.endDrag();
-			ResourceTrackerHud.endDrag();
 			return;
 		}
 		if (action != 1) {
@@ -89,7 +87,7 @@ public abstract class MouseHandlerMixin {
 		if (this.minecraft.options.keyDebugModifier.isDown()) {
 			return;
 		}
-		if (!PieChartController.handleRadarKey(this.minecraft, key)
+		if (!PieChartController.handleThinModeKey(this.minecraft, key)
 			&& !PieChartController.handleBetterNavigationMouse(this.minecraft, key)
 			&& !KeyBindsController.handlePieZeroKey(this.minecraft, key)) {
 			EyeMeasurementController.handleMeasureKey(this.minecraft, key);

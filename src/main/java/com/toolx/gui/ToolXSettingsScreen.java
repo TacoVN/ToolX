@@ -25,10 +25,8 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 	private @Nullable KeyBindTarget selectedKeyBind;
 
 	private enum KeyBindTarget {
+		THIN_MODE,
 		EYE_MEASUREMENT,
-		ENDAR,
-		PIEDAR,
-		PREEMPTIVE_NAVIGATION,
 		PIE_ZERO,
 		BACKSPACE
 	}
@@ -69,64 +67,13 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 	private void addPieChartSection(ToolXConfig config) {
 		this.addToggleSection(
 			"Pie Chart",
-			createToggle("Auto Reset", config.pieChartAutoReset, value -> {
-				config.pieChartAutoReset = value;
-				PieChartController.syncSavedAutoReset(value);
-			}, config),
+			createToggle("Auto Reset", config.pieChartAutoReset, value -> config.pieChartAutoReset = value, config),
 			createToggle("Better Navigation", config.pieChartBetterNavigation, value -> {
 				config.pieChartBetterNavigation = value;
 				if (!value) {
 					PieChartController.clearBetterNavigation();
 				}
 			}, config)
-		);
-		this.toolXList.addKeyBind(
-			Component.literal("Endar"),
-			InputConstants.UNKNOWN,
-			config::endarKey,
-			() -> this.selectedKeyBind == KeyBindTarget.ENDAR,
-			() -> {
-				this.selectedKeyBind = KeyBindTarget.ENDAR;
-				this.toolXList.refreshKeyBinds();
-			},
-			() -> {
-				this.selectedKeyBind = null;
-				config.setEndarKey(InputConstants.UNKNOWN);
-				config.save();
-				this.toolXList.refreshKeyBinds();
-			}
-		);
-		this.toolXList.addKeyBind(
-			Component.literal("Piedar"),
-			InputConstants.UNKNOWN,
-			config::piedarKey,
-			() -> this.selectedKeyBind == KeyBindTarget.PIEDAR,
-			() -> {
-				this.selectedKeyBind = KeyBindTarget.PIEDAR;
-				this.toolXList.refreshKeyBinds();
-			},
-			() -> {
-				this.selectedKeyBind = null;
-				config.setPiedarKey(InputConstants.UNKNOWN);
-				config.save();
-				this.toolXList.refreshKeyBinds();
-			}
-		);
-		this.toolXList.addKeyBind(
-			Component.literal("Preemptive Navigation"),
-			InputConstants.UNKNOWN,
-			config::preemptiveNavigationKey,
-			() -> this.selectedKeyBind == KeyBindTarget.PREEMPTIVE_NAVIGATION,
-			() -> {
-				this.selectedKeyBind = KeyBindTarget.PREEMPTIVE_NAVIGATION;
-				this.toolXList.refreshKeyBinds();
-			},
-			() -> {
-				this.selectedKeyBind = null;
-				config.setPreemptiveNavigationKey(InputConstants.UNKNOWN);
-				config.save();
-				this.toolXList.refreshKeyBinds();
-			}
 		);
 	}
 
@@ -136,13 +83,24 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 			createToggle("Timer", config.timer, value -> {
 				config.timer = value;
 				TimerController.onToggleChanged(value);
-			}, config),
-			createToggle("Resource Tracker", config.resourceTracker, value -> {
-				config.resourceTracker = value;
-				if (!value) {
-					ResourceTrackerHud.resetState();
-				}
 			}, config)
+		);
+		this.toolXList.addKeyBind(
+			Component.literal("Thin Mode"),
+			InputConstants.UNKNOWN,
+			config::thinModeKey,
+			() -> this.selectedKeyBind == KeyBindTarget.THIN_MODE,
+			() -> {
+				this.selectedKeyBind = KeyBindTarget.THIN_MODE;
+				this.toolXList.clearInputFocus();
+				this.toolXList.refreshKeyBinds();
+			},
+			() -> {
+				this.selectedKeyBind = null;
+				config.setThinModeKey(InputConstants.UNKNOWN);
+				config.save();
+				this.toolXList.refreshKeyBinds();
+			}
 		);
 		this.toolXList.addKeyBind(
 			Component.literal("Eye Measurement"),
@@ -151,6 +109,7 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 			() -> this.selectedKeyBind == KeyBindTarget.EYE_MEASUREMENT,
 			() -> {
 				this.selectedKeyBind = KeyBindTarget.EYE_MEASUREMENT;
+				this.toolXList.clearInputFocus();
 				this.toolXList.refreshKeyBinds();
 			},
 			() -> {
@@ -158,6 +117,17 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 				config.setEyeMeasurementKey(InputConstants.UNKNOWN);
 				config.save();
 				this.toolXList.refreshKeyBinds();
+			}
+		);
+		this.toolXList.addDoubleInput(
+			Component.literal("Eye Zoom"),
+			ToolXConfig.DEFAULT_EYE_SENSITIVITY,
+			ToolXConfig.MIN_EYE_SENSITIVITY,
+			ToolXConfig.MAX_EYE_SENSITIVITY,
+			() -> config.eyeMeasurementSensitivity,
+			value -> {
+				config.eyeMeasurementSensitivity = value;
+				config.save();
 			}
 		);
 	}
@@ -171,6 +141,7 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 			() -> this.selectedKeyBind == KeyBindTarget.PIE_ZERO,
 			() -> {
 				this.selectedKeyBind = KeyBindTarget.PIE_ZERO;
+				this.toolXList.clearInputFocus();
 				this.toolXList.refreshKeyBinds();
 			},
 			() -> {
@@ -187,6 +158,7 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 			() -> this.selectedKeyBind == KeyBindTarget.BACKSPACE,
 			() -> {
 				this.selectedKeyBind = KeyBindTarget.BACKSPACE;
+				this.toolXList.clearInputFocus();
 				this.toolXList.refreshKeyBinds();
 			},
 			() -> {
@@ -292,14 +264,10 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 		ToolXConfig config = ToolXConfig.get();
 		KeyBindTarget target = this.selectedKeyBind;
 		this.selectedKeyBind = null;
-		if (target == KeyBindTarget.EYE_MEASUREMENT) {
+		if (target == KeyBindTarget.THIN_MODE) {
+			config.setThinModeKey(key);
+		} else if (target == KeyBindTarget.EYE_MEASUREMENT) {
 			config.setEyeMeasurementKey(key);
-		} else if (target == KeyBindTarget.ENDAR) {
-			config.setEndarKey(key);
-		} else if (target == KeyBindTarget.PIEDAR) {
-			config.setPiedarKey(key);
-		} else if (target == KeyBindTarget.PREEMPTIVE_NAVIGATION) {
-			config.setPreemptiveNavigationKey(key);
 		} else if (target == KeyBindTarget.PIE_ZERO) {
 			config.setPieZeroKey(key);
 		} else if (target == KeyBindTarget.BACKSPACE) {
@@ -325,5 +293,13 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 			return true;
 		}
 		return super.keyPressed(event);
+	}
+
+	@Override
+	public void removed() {
+		if (this.toolXList != null) {
+			this.toolXList.clearInputFocus();
+		}
+		super.removed();
 	}
 }

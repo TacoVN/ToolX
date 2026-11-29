@@ -14,41 +14,39 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class ToolXConfig {
+	public static final double DEFAULT_EYE_SENSITIVITY = 1.0;
+	public static final double MIN_EYE_SENSITIVITY = 0.001;
+	public static final double MAX_EYE_SENSITIVITY = 10.0;
+
 	private static final Logger LOGGER = LoggerFactory.getLogger("ToolX");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static ToolXConfig instance;
 
 	public boolean f3F = true;
 	public int flightSpeed = 1;
+	public boolean f3DebugChart = false;
+	public boolean pieChartAutoReset = true;
+	public boolean pieChartBetterNavigation = true;
+	public boolean timer = false;
+	public double timerHudX = 1.0;
+	public double timerHudY = 0.5;
+	public String thinModeKey = InputConstants.UNKNOWN.getName();
+	public double thinCCounterX = ThinModeHud.LEFT_STRIP_SNAP;
+	public double thinCCounterY = -1.0;
+	public double thinECounterX = ThinModeHud.LEFT_STRIP_SNAP;
+	public double thinECounterY = -1.0;
+	public double thinPieX = -1.0;
+	public double thinPieY = -1.0;
 	public String eyeMeasurementKey = InputConstants.UNKNOWN.getName();
+	public double eyeMeasurementSensitivity = DEFAULT_EYE_SENSITIVITY;
 	public double eyeMeasurementHudX = 0.0;
 	public double eyeMeasurementHudY = 0.5;
 	public double eyeZoomBoxX = -1.0;
 	public double eyeZoomBoxY = -1.0;
-	public boolean pieChartAutoReset = true;
-	public boolean pieChartBetterNavigation = true;
-	public String endarKey = InputConstants.UNKNOWN.getName();
-	public String piedarKey = InputConstants.UNKNOWN.getName();
-	public String preemptiveNavigationKey = InputConstants.UNKNOWN.getName();
-	public boolean timer = false;
-	public double timerHudX = 1.0;
-	public double timerHudY = 0.5;
-	public boolean resourceTracker = false;
-	public double resourceTrackerHudX = -1.0;
-	public double resourceTrackerHudY = -1.0;
-	public double thinCCounterX = -1.0;
-	public double thinCCounterY = -1.0;
-	public double thinECounterX = -1.0;
-	public double thinECounterY = -1.0;
-	public double thinPieChartX = -1.0;
-	public double thinPieChartY = -1.0;
 	public String pieZeroKey = KeyBindsController.DEFAULT_PIE_ZERO_KEY.getName();
 	public String backspaceKey = KeyBindsController.DEFAULT_BACKSPACE_KEY.getName();
-	public boolean f3DebugChart = false;
+	private transient InputConstants.Key cachedThinModeKey = InputConstants.UNKNOWN;
 	private transient InputConstants.Key cachedEyeMeasurementKey = InputConstants.UNKNOWN;
-	private transient InputConstants.Key cachedEndarKey = InputConstants.UNKNOWN;
-	private transient InputConstants.Key cachedPiedarKey = InputConstants.UNKNOWN;
-	private transient InputConstants.Key cachedPreemptiveNavigationKey = InputConstants.UNKNOWN;
 	private transient InputConstants.Key cachedPieZeroKey = KeyBindsController.DEFAULT_PIE_ZERO_KEY;
 	private transient InputConstants.Key cachedBackspaceKey = KeyBindsController.DEFAULT_BACKSPACE_KEY;
 
@@ -72,6 +70,10 @@ public final class ToolXConfig {
 		}
 
 		instance = loaded != null ? loaded : new ToolXConfig();
+		instance.flightSpeed = sanitizeFlightSpeed(instance.flightSpeed);
+		if (instance.thinModeKey == null || instance.thinModeKey.isBlank()) {
+			instance.thinModeKey = InputConstants.UNKNOWN.getName();
+		}
 		if (instance.eyeMeasurementKey == null || instance.eyeMeasurementKey.isBlank()) {
 			instance.eyeMeasurementKey = InputConstants.UNKNOWN.getName();
 		}
@@ -85,39 +87,35 @@ public final class ToolXConfig {
 		} else {
 			instance.eyeMeasurementHudY = Math.clamp(instance.eyeMeasurementHudY, 0.0, 1.0);
 		}
-		if (instance.endarKey == null || instance.endarKey.isBlank()) {
-			instance.endarKey = InputConstants.UNKNOWN.getName();
-		}
-		if (instance.piedarKey == null || instance.piedarKey.isBlank()) {
-			instance.piedarKey = InputConstants.UNKNOWN.getName();
-		}
-		if (instance.preemptiveNavigationKey == null || instance.preemptiveNavigationKey.isBlank()) {
-			instance.preemptiveNavigationKey = InputConstants.UNKNOWN.getName();
-		}
 		if (instance.pieZeroKey == null || instance.pieZeroKey.isBlank()) {
 			instance.pieZeroKey = KeyBindsController.DEFAULT_PIE_ZERO_KEY.getName();
 		}
 		if (instance.backspaceKey == null || instance.backspaceKey.isBlank()) {
 			instance.backspaceKey = KeyBindsController.DEFAULT_BACKSPACE_KEY.getName();
 		}
-		instance.flightSpeed = sanitizeFlightSpeed(instance.flightSpeed);
 		instance.thinCCounterX = sanitizeThinCounterX(instance.thinCCounterX);
 		instance.thinCCounterY = sanitizeOptionalAxis(instance.thinCCounterY);
 		instance.thinECounterX = sanitizeThinCounterX(instance.thinECounterX);
 		instance.thinECounterY = sanitizeOptionalAxis(instance.thinECounterY);
-		instance.thinPieChartX = sanitizeOptionalAxis(instance.thinPieChartX);
-		instance.thinPieChartY = sanitizeOptionalAxis(instance.thinPieChartY);
+		instance.thinPieX = sanitizeOptionalAxis(instance.thinPieX);
+		instance.thinPieY = sanitizeOptionalAxis(instance.thinPieY);
+		instance.eyeMeasurementSensitivity = sanitizeEyeSensitivity(instance.eyeMeasurementSensitivity);
 		instance.eyeZoomBoxX = sanitizeOptionalAxis(instance.eyeZoomBoxX);
 		instance.eyeZoomBoxY = sanitizeOptionalAxis(instance.eyeZoomBoxY);
 		instance.timerHudX = Double.isFinite(instance.timerHudX) ? Math.clamp(instance.timerHudX, 0.0, 1.0) : 1.0;
 		instance.timerHudY = Double.isFinite(instance.timerHudY) ? Math.clamp(instance.timerHudY, 0.0, 1.0) : 0.5;
-		instance.resourceTrackerHudX = sanitizeOptionalAxis(instance.resourceTrackerHudX);
-		instance.resourceTrackerHudY = sanitizeOptionalAxis(instance.resourceTrackerHudY);
 		instance.refreshCachedKeys();
 	}
 
 	private static int sanitizeFlightSpeed(int value) {
 		return Math.clamp(value, 1, 10);
+	}
+
+	private static double sanitizeEyeSensitivity(double value) {
+		if (!Double.isFinite(value) || value <= 0.0) {
+			return DEFAULT_EYE_SENSITIVITY;
+		}
+		return Math.clamp(value, MIN_EYE_SENSITIVITY, MAX_EYE_SENSITIVITY);
 	}
 
 	private static double sanitizeThinCounterX(double value) {
@@ -141,12 +139,20 @@ public final class ToolXConfig {
 	}
 
 	private void refreshCachedKeys() {
+		this.cachedThinModeKey = parseKey(this.thinModeKey);
 		this.cachedEyeMeasurementKey = parseKey(this.eyeMeasurementKey);
-		this.cachedEndarKey = parseKey(this.endarKey);
-		this.cachedPiedarKey = parseKey(this.piedarKey);
-		this.cachedPreemptiveNavigationKey = parseKey(this.preemptiveNavigationKey);
 		this.cachedPieZeroKey = parseKey(this.pieZeroKey);
 		this.cachedBackspaceKey = parseKey(this.backspaceKey);
+	}
+
+	public InputConstants.Key thinModeKey() {
+		return this.cachedThinModeKey != null ? this.cachedThinModeKey : InputConstants.UNKNOWN;
+	}
+
+	public void setThinModeKey(InputConstants.Key key) {
+		InputConstants.Key resolved = key != null ? key : InputConstants.UNKNOWN;
+		this.thinModeKey = resolved.getName();
+		this.cachedThinModeKey = resolved;
 	}
 
 	public InputConstants.Key eyeMeasurementKey() {
@@ -157,36 +163,6 @@ public final class ToolXConfig {
 		InputConstants.Key resolved = key != null ? key : InputConstants.UNKNOWN;
 		this.eyeMeasurementKey = resolved.getName();
 		this.cachedEyeMeasurementKey = resolved;
-	}
-
-	public InputConstants.Key endarKey() {
-		return this.cachedEndarKey != null ? this.cachedEndarKey : InputConstants.UNKNOWN;
-	}
-
-	public void setEndarKey(InputConstants.Key key) {
-		InputConstants.Key resolved = key != null ? key : InputConstants.UNKNOWN;
-		this.endarKey = resolved.getName();
-		this.cachedEndarKey = resolved;
-	}
-
-	public InputConstants.Key piedarKey() {
-		return this.cachedPiedarKey != null ? this.cachedPiedarKey : InputConstants.UNKNOWN;
-	}
-
-	public void setPiedarKey(InputConstants.Key key) {
-		InputConstants.Key resolved = key != null ? key : InputConstants.UNKNOWN;
-		this.piedarKey = resolved.getName();
-		this.cachedPiedarKey = resolved;
-	}
-
-	public InputConstants.Key preemptiveNavigationKey() {
-		return this.cachedPreemptiveNavigationKey != null ? this.cachedPreemptiveNavigationKey : InputConstants.UNKNOWN;
-	}
-
-	public void setPreemptiveNavigationKey(InputConstants.Key key) {
-		InputConstants.Key resolved = key != null ? key : InputConstants.UNKNOWN;
-		this.preemptiveNavigationKey = resolved.getName();
-		this.cachedPreemptiveNavigationKey = resolved;
 	}
 
 	public InputConstants.Key pieZeroKey() {
@@ -225,12 +201,8 @@ public final class ToolXConfig {
 
 		try {
 			Files.createDirectories(path.getParent());
-			boolean originalAutoReset = this.pieChartAutoReset;
-			this.pieChartAutoReset = PieChartController.persistedAutoReset(originalAutoReset);
 			try (Writer writer = Files.newBufferedWriter(path)) {
 				GSON.toJson(this, writer);
-			} finally {
-				this.pieChartAutoReset = originalAutoReset;
 			}
 		} catch (IOException exception) {
 			LOGGER.warn("Could not save {}", path, exception);

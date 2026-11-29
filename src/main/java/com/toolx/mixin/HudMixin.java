@@ -1,16 +1,15 @@
 package com.toolx.mixin;
 
-import com.mojang.blaze3d.platform.Window;
 import com.toolx.EyeMeasurementController;
 import com.toolx.PieChartController;
 import com.toolx.gui.EyeMeasurementHud;
-import com.toolx.gui.ResourceTrackerHud;
 import com.toolx.gui.StripTransition;
 import com.toolx.gui.ThinModeHud;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.components.SubtitleOverlay;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,20 +26,221 @@ public abstract class HudMixin {
 	private Minecraft minecraft;
 
 	@Shadow
+	@Final
+	private SubtitleOverlay subtitleOverlay;
+
+	@Shadow
 	private @Nullable Runnable deferredSubtitles;
 
 	@Unique
 	private boolean toolx$scaledHotbar;
 
+	@Unique
+	private boolean toolx$stripTransformed;
+
 	@Inject(method = "extractSubtitleOverlay", at = @At("HEAD"), cancellable = true)
-	private void toolx$hideSubtitlesInThinMode(
+	private void toolx$confineSubtitlesToStrip(
 		GuiGraphicsExtractor graphics,
 		boolean deferRendering,
 		CallbackInfo info
 	) {
-		if (StripTransition.isStripModeActive(this.minecraft) || StripTransition.easedProgress() > 0.0005F) {
+		if (!StripTransition.isStripModeActive(this.minecraft) && StripTransition.easedProgress() <= 0.0005F) {
+			return;
+		}
+		if (EyeMeasurementController.isMeasuring()) {
 			this.deferredSubtitles = null;
 			info.cancel();
+			return;
+		}
+		if (deferRendering) {
+			this.deferredSubtitles = () -> this.toolx$extractSubtitlesInStrip(graphics);
+		} else {
+			this.deferredSubtitles = null;
+			this.toolx$extractSubtitlesInStrip(graphics);
+		}
+		info.cancel();
+	}
+
+	@Unique
+	private void toolx$extractSubtitlesInStrip(GuiGraphicsExtractor graphics) {
+		float scale = StripTransition.computeStripHudTextScale(this.minecraft);
+		float liftY = StripTransition.computeStripReserveLiftY(this.minecraft, 35.0F * scale);
+		boolean pushed = StripTransition.beginStripTransform(this.minecraft, graphics, 1.0F, 1.0F, scale, liftY);
+		try {
+			this.subtitleOverlay.extractRenderState(graphics);
+		} finally {
+			if (pushed) {
+				StripTransition.endStripTransform(graphics);
+			}
+		}
+	}
+
+	@Inject(method = "extractChat", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripChat(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		float chatScale = StripTransition.computeStripChatScale(this.minecraft);
+		float liftY = StripTransition.computeStripReserveLiftY(this.minecraft, 40.0F * chatScale);
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(this.minecraft, graphics, 0.0F, 1.0F, chatScale, liftY);
+	}
+
+	@Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripEffects(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(
+			this.minecraft,
+			graphics,
+			1.0F,
+			0.0F,
+			StripTransition.computeStripHudTextScale(this.minecraft),
+			0.0F
+		);
+	}
+
+	@Inject(method = "extractScoreboardSidebar", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripScoreboard(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(
+			this.minecraft,
+			graphics,
+			1.0F,
+			0.5F,
+			StripTransition.computeStripHudTextScale(this.minecraft),
+			0.0F
+		);
+	}
+
+	@Inject(method = "extractOverlayMessage", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripOverlayMessage(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		float scale = StripTransition.computeStripHudTextScale(this.minecraft);
+		float liftY = StripTransition.computeStripReserveLiftY(this.minecraft, 68.0F * scale);
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(
+			this.minecraft,
+			graphics,
+			0.5F,
+			1.0F,
+			scale,
+			liftY
+		);
+	}
+
+	@Inject(method = "extractTitle", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripTitle(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(
+			this.minecraft,
+			graphics,
+			0.5F,
+			0.5F,
+			StripTransition.computeStripHudTextScale(this.minecraft),
+			0.0F
+		);
+	}
+
+	@Inject(method = "extractBossOverlay", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripBossOverlay(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		float stripW = StripTransition.stripWidthGui(this.minecraft);
+		float textScale = StripTransition.computeStripHudTextScale(this.minecraft);
+		float scale = stripW > 0.0F ? Math.min(textScale, Math.clamp(stripW / 190.0F, 0.35F, 1.0F)) : textScale;
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(
+			this.minecraft,
+			graphics,
+			0.5F,
+			0.0F,
+			scale,
+			0.0F
+		);
+	}
+
+	@Inject(method = "extractTabList", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripTabList(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(
+			this.minecraft,
+			graphics,
+			0.5F,
+			0.0F,
+			StripTransition.computeStripHudTextScale(this.minecraft),
+			0.0F
+		);
+	}
+
+	@Inject(method = "extractDemoOverlay", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripDemoOverlay(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(
+			this.minecraft,
+			graphics,
+			1.0F,
+			0.0F,
+			StripTransition.computeStripHudTextScale(this.minecraft),
+			0.0F
+		);
+	}
+
+	@Inject(method = "extractSavingIndicator", at = @At("HEAD"), cancellable = true)
+	private void toolx$beginStripSavingIndicator(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (EyeMeasurementController.isMeasuring()) {
+			this.toolx$stripTransformed = false;
+			info.cancel();
+			return;
+		}
+		float scale = StripTransition.computeStripHudTextScale(this.minecraft);
+		float liftY = StripTransition.computeStripReserveLiftY(this.minecraft, 16.0F * scale);
+		this.toolx$stripTransformed = StripTransition.beginStripTransform(this.minecraft, graphics, 1.0F, 1.0F, scale, liftY);
+	}
+
+	@Inject(
+		method = {
+			"extractChat",
+			"extractEffects",
+			"extractScoreboardSidebar",
+			"extractOverlayMessage",
+			"extractTitle",
+			"extractBossOverlay",
+			"extractTabList",
+			"extractDemoOverlay",
+			"extractSavingIndicator"
+		},
+		at = @At("RETURN")
+	)
+	private void toolx$endStripElement(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo info) {
+		if (this.toolx$stripTransformed) {
+			this.toolx$stripTransformed = false;
+			StripTransition.endStripTransform(graphics);
 		}
 	}
 
@@ -70,13 +270,17 @@ public abstract class HudMixin {
 		}
 	}
 
-	@Inject(method = "extractHotbarAndDecorations", at = @At("HEAD"))
+	@Inject(method = "extractHotbarAndDecorations", at = @At("HEAD"), cancellable = true)
 	private void toolx$fitHotbarInCenterStrip(
 		GuiGraphicsExtractor graphics,
 		DeltaTracker deltaTracker,
 		CallbackInfo info
 	) {
 		this.toolx$scaledHotbar = false;
+		if (EyeMeasurementController.isMeasuring()) {
+			info.cancel();
+			return;
+		}
 		float scale = this.toolx$computeStripHotbarScale();
 		if (scale < 0.999F) {
 			float cx = graphics.guiWidth() * 0.5F;
@@ -115,25 +319,10 @@ public abstract class HudMixin {
 		}
 		ThinModeHud.extractCounters(this.minecraft, graphics);
 		EyeMeasurementHud.extractRenderState(this.minecraft, graphics);
-		ResourceTrackerHud.extractRenderState(this.minecraft, graphics);
 	}
 
 	@Unique
 	private float toolx$computeStripHotbarScale() {
-		float eased = StripTransition.easedProgress();
-		if (eased <= 0.0005F) {
-			return 1.0F;
-		}
-
-		Window window = this.minecraft.getWindow();
-		if (window == null || window.getHeight() <= 0) {
-			return 1.0F;
-		}
-		float stripGuiW = (float) Math.round(window.getHeight() * ThinModeHud.THIN_ASPECT)
-			/ (float) Math.max(1, window.getGuiScale());
-		boolean hasOffhand = this.minecraft.player != null && !this.minecraft.player.getOffhandItem().isEmpty();
-		float targetW = hasOffhand ? 244.0F : 186.0F;
-		float targetScale = Math.clamp(stripGuiW / targetW, 0.25F, 1.0F);
-		return 1.0F + (targetScale - 1.0F) * eased;
+		return ThinModeHud.computeStripHotbarScale(this.minecraft, StripTransition.easedProgress());
 	}
 }

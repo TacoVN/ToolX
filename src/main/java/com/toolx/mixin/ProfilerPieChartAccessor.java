@@ -13,7 +13,4 @@ public interface ProfilerPieChartAccessor {
 
 	@Accessor("profilerTreePath")
 	String toolx$getProfilerTreePath();
-
-	@Accessor("profilerTreePath")
-	void toolx$setProfilerTreePath(String path);
 }

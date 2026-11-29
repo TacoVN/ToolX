@@ -14,7 +14,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -27,10 +26,40 @@ public abstract class DebugScreenOverlayMixin {
 	@Unique
 	private boolean toolx$clippedThinLines;
 
+	@Unique
+	private boolean toolx$clippedThinLightmap;
+
 	@Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
 	private void toolx$hideDebugOverlayDuringEyeMeasurement(GuiGraphicsExtractor graphics, CallbackInfo info) {
+		this.toolx$clippedThinLightmap = false;
 		if (EyeMeasurementController.isMeasuring()) {
 			info.cancel();
+		}
+	}
+
+	@Inject(
+		method = "extractRenderState",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"
+		)
+	)
+	private void toolx$beginThinLightmap(GuiGraphicsExtractor graphics, CallbackInfo info) {
+		this.toolx$clippedThinLightmap = ThinModeHud.beginThinLightmapTransform(this.minecraft, graphics);
+	}
+
+	@Inject(
+		method = "extractRenderState",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuSampler;IIIIFFFF)V",
+			shift = At.Shift.AFTER
+		)
+	)
+	private void toolx$endThinLightmap(GuiGraphicsExtractor graphics, CallbackInfo info) {
+		if (this.toolx$clippedThinLightmap) {
+			this.toolx$clippedThinLightmap = false;
+			ThinModeHud.endThinF3Transform(graphics);
 		}
 	}
 
@@ -56,31 +85,7 @@ public abstract class DebugScreenOverlayMixin {
 		int screenWidth,
 		CallbackInfo info
 	) {
-		this.toolx$clippedThinLines = false;
-		if (!ThinModeHud.shouldRenderThinLayout(this.minecraft)) {
-			return;
-		}
-		ThinModeHud.DebugSpace space = ThinModeHud.computeDebugSpace(this.minecraft, graphics);
-		if (space == null) {
-			return;
-		}
-		graphics.enableScissor(space.stripLeft(), 0, space.stripRight(), space.debugHeight());
-		int effectiveDebugScale = (space.debugScale() < space.guiScale() && space.debugScale() > 0)
-			? space.debugScale()
-			: space.guiScale();
-		float stripLeftExact = (float) space.physLeftBarW() / (float) effectiveDebugScale;
-		float f3Scale = ThinModeHud.thinF3ScaleRatio(this.minecraft);
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(stripLeftExact, 0.0F);
-		if (f3Scale < 1.0F) {
-			graphics.pose().scale(f3Scale, f3Scale);
-		}
-		this.toolx$clippedThinLines = true;
-	}
-
-	@ModifyVariable(method = "extractLines", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-	private int toolx$narrowDebugLineWidthForThinMode(int screenWidth) {
-		return ThinModeHud.thinF3LogicalWidth(this.minecraft, screenWidth);
+		this.toolx$clippedThinLines = ThinModeHud.beginThinF3Transform(this.minecraft, graphics, isLeft, screenWidth);
 	}
 
 	@Inject(method = "extractLines", at = @At("RETURN"))
@@ -93,8 +98,7 @@ public abstract class DebugScreenOverlayMixin {
 	) {
 		if (this.toolx$clippedThinLines) {
 			this.toolx$clippedThinLines = false;
-			graphics.pose().popMatrix();
-			graphics.disableScissor();
+			ThinModeHud.endThinF3Transform(graphics);
 		}
 	}
 }
