@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
@@ -53,14 +52,24 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 	}
 
 	private void addGeneralSection(ToolXConfig config) {
-		boolean multiplayerLocked = this.minecraft != null
-			&& (this.minecraft.level != null || this.minecraft.getConnection() != null)
-			&& !this.minecraft.hasSingleplayerServer();
+		CycleButton<Boolean> simpleModeButton = createToggle(
+			"Simple Mode",
+			config.simpleVideoSettings,
+			value -> config.simpleVideoSettings = value,
+			config
+		);
+		simpleModeButton.active = config.vanillaVideoSettings;
+		CycleButton<Boolean> vanillaVideoButton = createToggle("Vanilla Video Settings", config.vanillaVideoSettings, value -> {
+			config.vanillaVideoSettings = value;
+			simpleModeButton.active = value;
+		}, config);
 		this.addToggleSection(
 			"General",
+			vanillaVideoButton,
+			simpleModeButton,
 			createToggle("F3 + F", config.f3F, value -> config.f3F = value, config),
-			new FlightSpeedSlider(config, multiplayerLocked),
-			createToggle("F3 Debug Chart", config.f3DebugChart, value -> config.f3DebugChart = value, config)
+			createToggle("F3 Debug Chart", config.f3DebugChart, value -> config.f3DebugChart = value, config),
+			createToggle("Easter Egg", config.easterEgg, value -> config.easterEgg = value, config)
 		);
 	}
 
@@ -173,80 +182,6 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 	private void addToggleSection(String title, AbstractWidget... widgets) {
 		this.addHeader(title);
 		this.list.addSmall(List.of(widgets));
-	}
-
-	private static final class FlightSpeedSlider extends AbstractSliderButton {
-		private static final int MAX_SPEED = 10;
-		private static final int MAX_INDEX = MAX_SPEED - 1;
-		private final ToolXConfig config;
-		private final boolean locked;
-
-		private FlightSpeedSlider(ToolXConfig config, boolean locked) {
-			super(
-				0,
-				0,
-				150,
-				20,
-				labelFor(locked ? 1 : config.flightSpeed),
-				locked ? 0.0 : indexToSliderValue(speedToIndex(config.flightSpeed))
-			);
-			this.config = config;
-			this.locked = locked;
-			if (locked) {
-				this.active = false;
-			}
-		}
-
-		@Override
-		protected void updateMessage() {
-			this.setMessage(labelFor(this.locked ? 1 : this.config.flightSpeed));
-		}
-
-		@Override
-		protected void applyValue() {
-			if (this.locked) {
-				return;
-			}
-			int nextSpeed = sliderValueToSpeed(this.value);
-			if (this.config.flightSpeed != nextSpeed) {
-				this.config.flightSpeed = nextSpeed;
-				this.config.save();
-			}
-		}
-
-		@Override
-		public boolean keyPressed(KeyEvent event) {
-			if (this.locked) {
-				return false;
-			}
-			if (this.canChangeValue && (event.isLeft() || event.isRight())) {
-				int currentIndex = speedToIndex(this.config.flightSpeed);
-				int nextIndex = Math.clamp(currentIndex + (event.isLeft() ? -1 : 1), 0, MAX_INDEX);
-				this.setValue(indexToSliderValue(nextIndex));
-				return true;
-			}
-			return super.keyPressed(event);
-		}
-
-		private static int indexToSpeed(int index) {
-			return Math.clamp(index, 0, MAX_INDEX) + 1;
-		}
-
-		private static int speedToIndex(int speed) {
-			return Math.clamp(speed, 1, MAX_SPEED) - 1;
-		}
-
-		private static double indexToSliderValue(int index) {
-			return (double) Math.clamp(index, 0, MAX_INDEX) / MAX_INDEX;
-		}
-
-		private static int sliderValueToSpeed(double value) {
-			return indexToSpeed((int) Math.round(Math.clamp(value, 0.0, 1.0) * MAX_INDEX));
-		}
-
-		private static Component labelFor(int speed) {
-			return Component.literal("Flight Speed: " + Math.clamp(speed, 1, MAX_SPEED) + "x");
-		}
 	}
 
 	private CycleButton<Boolean> createToggle(String label, boolean initialValue, Consumer<Boolean> setter, ToolXConfig config) {

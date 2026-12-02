@@ -15,14 +15,16 @@
 		"GuiMixin",
 		"HudMixin",
 		"KeyboardHandlerMixin",
-		"LocalPlayerMixin",
+		"LevelExtractorMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
+		"OptionsScreenMixin",
+		"OptionsSubScreenMixin",
 		"PauseScreenMixin",
-		"PlayerMixin",
 		"ProfilerPieChartAccessor",
 		"ProfilerPieChartMixin",
-		"SectionOcclusionGraphAccessor"
+		"SectionOcclusionGraphAccessor",
+		"VideoSettingsScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -22,9 +22,11 @@ public final class ToolXConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static ToolXConfig instance;
 
+	public boolean vanillaVideoSettings = true;
+	public boolean simpleVideoSettings = false;
 	public boolean f3F = true;
-	public int flightSpeed = 1;
 	public boolean f3DebugChart = false;
+	public boolean easterEgg = false;
 	public boolean pieChartAutoReset = true;
 	public boolean pieChartBetterNavigation = true;
 	public boolean timer = false;
@@ -70,7 +72,6 @@ public final class ToolXConfig {
 		}
 
 		instance = loaded != null ? loaded : new ToolXConfig();
-		instance.flightSpeed = sanitizeFlightSpeed(instance.flightSpeed);
 		if (instance.thinModeKey == null || instance.thinModeKey.isBlank()) {
 			instance.thinModeKey = InputConstants.UNKNOWN.getName();
 		}
@@ -105,10 +106,6 @@ public final class ToolXConfig {
 		instance.timerHudX = Double.isFinite(instance.timerHudX) ? Math.clamp(instance.timerHudX, 0.0, 1.0) : 1.0;
 		instance.timerHudY = Double.isFinite(instance.timerHudY) ? Math.clamp(instance.timerHudY, 0.0, 1.0) : 0.5;
 		instance.refreshCachedKeys();
-	}
-
-	private static int sanitizeFlightSpeed(int value) {
-		return Math.clamp(value, 1, 10);
 	}
 
 	private static double sanitizeEyeSensitivity(double value) {
