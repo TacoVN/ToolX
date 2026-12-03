@@ -68,8 +68,7 @@ public class ToolXSettingsScreen extends OptionsSubScreen {
 			vanillaVideoButton,
 			simpleModeButton,
 			createToggle("F3 + F", config.f3F, value -> config.f3F = value, config),
-			createToggle("F3 Debug Chart", config.f3DebugChart, value -> config.f3DebugChart = value, config),
-			createToggle("Easter Egg", config.easterEgg, value -> config.easterEgg = value, config)
+			createToggle("F3 Debug Chart", config.f3DebugChart, value -> config.f3DebugChart = value, config)
 		);
 	}
 

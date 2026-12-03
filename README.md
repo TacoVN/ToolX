@@ -7,7 +7,6 @@ ToolX is a simple client-side utility mod for Vanilla Minecraft.
   - **Simple Mode:** Show only essential speedrunning options inside Vanilla Video Settings (`OFF` by default; `Display`: Max Framerate, Brightness, GUI Scale; `Quality & Performance`: Render Distance, Simulation Distance, Entity Distance, Particles) while keeping hidden options functional; locked while `Vanilla Video Settings` is `OFF`
   - **F3 + F:** Cycle render distance on the fly (`F3 + F` to increase, `F3 + Shift + F` to decrease) **(removed in 1.19+)**
   - **F3 Debug Chart:** Toggle visibility of the F3 `Debug charts:` hint lines (`OFF` by default hides the hint across F3 & Thin Mode; `ON` restores vanilla)
-  - **Easter Egg:** Remove the suffocation block overlay when inside blocks such as sand or gravel (`OFF` by default restores vanilla behavior; `ON` activates the removal)
 - **Pie Chart:**
   - **Auto Reset:** Reset pie chart profiler data automatically when entering a new chunk (`ON` by default)
   - **Better Navigation:** Hold `Ctrl` + type digits (`10`, `11`, `57`, etc.) to navigate Pie Chart entries beyond `9`, auto-jumping immediately once no longer-prefix match is possible (or on releasing `Ctrl`), while preventing accidental hotbar slot swaps (`ON` by default)

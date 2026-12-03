@@ -26,7 +26,6 @@ public final class ToolXConfig {
 	public boolean simpleVideoSettings = false;
 	public boolean f3F = true;
 	public boolean f3DebugChart = false;
-	public boolean easterEgg = false;
 	public boolean pieChartAutoReset = true;
 	public boolean pieChartBetterNavigation = true;
 	public boolean timer = false;

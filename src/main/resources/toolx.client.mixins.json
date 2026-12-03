@@ -15,7 +15,6 @@
 		"GuiMixin",
 		"HudMixin",
 		"KeyboardHandlerMixin",
-		"LevelExtractorMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"OptionsScreenMixin",
