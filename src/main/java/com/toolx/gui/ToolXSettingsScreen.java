@@ -1,0 +1,191 @@
+package com.toolx.gui;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.toolx.KeyBindsController;
+import com.toolx.PieChartController;
+import com.toolx.ToolXConfig;
+import java.util.List;
+import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.OptionsSubScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
+
+public class ToolXSettingsScreen extends OptionsSubScreen {
+	private static final Component TITLE = Component.literal("ToolX Settings");
+	private ToolXOptionsList toolXList;
+	private @Nullable KeyBindTarget selectedKeyBind;
+
+	private enum KeyBindTarget {
+		THIN_MODE,
+		PIE_ZERO,
+		BACKSPACE
+	}
+
+	public ToolXSettingsScreen(Screen lastScreen, Options options) {
+		super(lastScreen, options, TITLE);
+	}
+
+	@Override
+	protected void addOptions() {
+		ToolXConfig config = ToolXConfig.get();
+		this.addGeneralSection(config);
+		this.addPieChartSection(config);
+		this.addKeyBindsSection(config);
+		this.toolXList.refreshKeyBinds();
+	}
+
+	@Override
+	protected void addContents() {
+		this.toolXList = this.layout.addToContents(new ToolXOptionsList(this.minecraft, this.width, this));
+		this.list = this.toolXList;
+		this.addOptions();
+	}
+
+	private void addGeneralSection(ToolXConfig config) {
+		CycleButton<Boolean> simpleModeButton = createToggle(
+			"Simple Mode",
+			config.simpleVideoSettings,
+			value -> config.simpleVideoSettings = value,
+			config
+		);
+		simpleModeButton.active = config.vanillaVideoSettings;
+		CycleButton<Boolean> vanillaVideoButton = createToggle("Vanilla Video Settings", config.vanillaVideoSettings, value -> {
+			config.vanillaVideoSettings = value;
+			simpleModeButton.active = value;
+		}, config);
+		Button autoSettingsButton = Button.builder(
+			Component.literal("Auto Settings"),
+			button -> this.minecraft.gui.setScreen(new AutoSettingsScreen(this, this.options))
+		).build();
+		this.addToggleSection(
+			"General",
+			vanillaVideoButton,
+			simpleModeButton,
+			createToggle("F3 + F", config.f3F, value -> config.f3F = value, config),
+			createToggle("Clean F3", config.cleanF3, value -> config.cleanF3 = value, config),
+			autoSettingsButton
+		);
+		this.toolXList.addKeyBind(
+			Component.literal("Thin Mode"),
+			InputConstants.UNKNOWN,
+			config::thinModeKey,
+			() -> this.selectedKeyBind == KeyBindTarget.THIN_MODE,
+			() -> {
+				this.selectedKeyBind = KeyBindTarget.THIN_MODE;
+				this.toolXList.refreshKeyBinds();
+			},
+			() -> {
+				this.selectedKeyBind = null;
+				config.setThinModeKey(InputConstants.UNKNOWN);
+				config.save();
+				this.toolXList.refreshKeyBinds();
+			}
+		);
+	}
+
+	private void addPieChartSection(ToolXConfig config) {
+		this.addToggleSection(
+			"Pie Chart",
+			createToggle("Auto Reset", config.pieChartAutoReset, value -> config.pieChartAutoReset = value, config),
+			createToggle("Better Navigation", config.pieChartBetterNavigation, value -> {
+				config.pieChartBetterNavigation = value;
+				if (!value) {
+					PieChartController.clearBetterNavigation();
+				}
+			}, config)
+		);
+	}
+
+	private void addKeyBindsSection(ToolXConfig config) {
+		this.addHeader("Key Binds");
+		this.toolXList.addKeyBind(
+			Component.literal("Traverse Back"),
+			KeyBindsController.DEFAULT_PIE_ZERO_KEY,
+			config::pieZeroKey,
+			() -> this.selectedKeyBind == KeyBindTarget.PIE_ZERO,
+			() -> {
+				this.selectedKeyBind = KeyBindTarget.PIE_ZERO;
+				this.toolXList.refreshKeyBinds();
+			},
+			() -> {
+				this.selectedKeyBind = null;
+				config.setPieZeroKey(KeyBindsController.DEFAULT_PIE_ZERO_KEY);
+				config.save();
+				this.toolXList.refreshKeyBinds();
+			}
+		);
+		this.toolXList.addKeyBind(
+			Component.literal("Backspace"),
+			KeyBindsController.DEFAULT_BACKSPACE_KEY,
+			config::backspaceKey,
+			() -> this.selectedKeyBind == KeyBindTarget.BACKSPACE,
+			() -> {
+				this.selectedKeyBind = KeyBindTarget.BACKSPACE;
+				this.toolXList.refreshKeyBinds();
+			},
+			() -> {
+				this.selectedKeyBind = null;
+				config.setBackspaceKey(KeyBindsController.DEFAULT_BACKSPACE_KEY);
+				config.save();
+				this.toolXList.refreshKeyBinds();
+			}
+		);
+	}
+
+	private void addToggleSection(String title, AbstractWidget... widgets) {
+		this.addHeader(title);
+		this.list.addSmall(List.of(widgets));
+	}
+
+	private CycleButton<Boolean> createToggle(String label, boolean initialValue, Consumer<Boolean> setter, ToolXConfig config) {
+		return CycleButton.onOffBuilder(initialValue).create(Component.literal(label), (button, value) -> {
+			setter.accept(value);
+			config.save();
+		});
+	}
+
+	private void addHeader(String title) {
+		this.list.addHeader(Component.literal(title).withStyle(ChatFormatting.UNDERLINE, ChatFormatting.BOLD));
+	}
+
+	private void applyKeyBind(InputConstants.Key key) {
+		ToolXConfig config = ToolXConfig.get();
+		KeyBindTarget target = this.selectedKeyBind;
+		this.selectedKeyBind = null;
+		if (target == KeyBindTarget.THIN_MODE) {
+			config.setThinModeKey(key);
+		} else if (target == KeyBindTarget.PIE_ZERO) {
+			config.setPieZeroKey(key);
+		} else if (target == KeyBindTarget.BACKSPACE) {
+			config.setBackspaceKey(key);
+		}
+		config.save();
+		this.toolXList.refreshKeyBinds();
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (this.selectedKeyBind != null) {
+			this.applyKeyBind(InputConstants.Type.MOUSE.getOrCreate(event.button()));
+			return true;
+		}
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		if (this.selectedKeyBind != null) {
+			this.applyKeyBind(event.isEscape() ? InputConstants.UNKNOWN : InputConstants.getKey(event));
+			return true;
+		}
+		return super.keyPressed(event);
+	}
+}

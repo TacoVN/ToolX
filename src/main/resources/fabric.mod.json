@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "toolx",
+	"version": "${version}",
+	"name": "ToolX",
+	"description": "A simple client-side utility mod for Vanilla Minecraft.",
+	"authors": [
+		"TacoVN"
+	],
+	"contact": {
+		"homepage": "https://github.com/TacoVN/ToolX",
+		"sources": "https://github.com/TacoVN/ToolX",
+		"issues": "https://github.com/TacoVN/ToolX/issues"
+	},
+	"license": "All Rights Reserved",
+	"icon": "assets/toolx/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.toolx.ToolXClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "toolx.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25"
+	}
+}

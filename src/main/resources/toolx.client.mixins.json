@@ -1,0 +1,36 @@
+{
+	"required": true,
+	"package": "com.toolx.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AbstractDebugChartMixin",
+		"AbstractRecipeBookScreenAccessor",
+		"CameraMixin",
+		"ChatScreenMixin",
+		"CreditsAndAttributionScreenMixin",
+		"DebugColumnMixin",
+		"DebugGroupContentsMixin",
+		"DebugScreenOverlayMixin",
+		"GameRendererMixin",
+		"GuiMixin",
+		"HudMixin",
+		"KeyboardHandlerMixin",
+		"KeyMappingAccessor",
+		"MinecraftMixin",
+		"MouseHandlerMixin",
+		"OptionInstanceAccessor",
+		"OptionsScreenMixin",
+		"OptionsSubScreenMixin",
+		"PauseScreenMixin",
+		"ProfilerPieChartAccessor",
+		"ProfilerPieChartMixin",
+		"SectionOcclusionGraphAccessor",
+		"VideoSettingsScreenMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
